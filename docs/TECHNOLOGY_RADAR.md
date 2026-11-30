@@ -85,7 +85,7 @@ All links below point to official release announcements, upstream repositories, 
 ### WebAssembly and desktop
 - WASI v0.3.2 release: https://github.com/WebAssembly/WASI/releases/tag/v0.3.2
 - WASI Component Model roadmap: https://github.com/bytecodealliance/wasi.dev/blob/main/docs/roadmap.md
-- wasi-sdk 34.0 release: https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34
+- wasi-sdk-34 release: https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34
 - Wasmtime v51.0.0 release: https://github.com/bytecodealliance/wasmtime/releases/tag/v51.0.0
 - Tauri v2.12.7 release: https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.12.7
 - Tauri platform and architecture documentation: https://github.com/tauri-apps/tauri
