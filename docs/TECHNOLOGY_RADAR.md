@@ -1,6 +1,6 @@
 # CIPHER-1 Technology Radar
 
-**Assessment date:** 2026-11-29  
+**Assessment date:** 2026-11-30  
 **Repository baseline:** `main` at `d07d4523c1bccdd56b299140535e502ff146f025`  
 **Product direction:** one MIT OR Apache-2.0 open-source engine for developers and everyday users  
 **Priority:** correctness, safe usability, measured end-to-end performance, portability
@@ -12,24 +12,26 @@ This radar records facts verified from official release announcements, upstream 
 | Area | Latest verified release or status | Upstream license and platform notes | CIPHER-1 decision |
 |---|---|---|---|
 | Rust toolchain | Rust **1.100.1 stable**, released 2026-11-27. | Rust toolchain; supported host/target matrix is maintained by the Rust project. | Use stable Rust for product code. Keep the declared library MSRV at 1.85 until a separate compatibility review, CI matrix update, and release decision justify changing it. Test current stable in addition to MSRV. |
-| LZ4 | **v1.11.0**, released 2026-11-04. | The upstream `liblz4` library is BSD-2-Clause; the upstream CLI is GPL-2.0-or-later. C library builds are available for common Linux, Windows, and macOS toolchains. | Strong low-latency candidate. Evaluate the library API only; do not accidentally bundle the GPL CLI. Verify the Rust binding's exact version, feature flags, and transitive licenses. |
+| LZ4 | **v1.11.1**, released 2026-11-10. | The upstream `liblz4` library is BSD-2-Clause; the upstream CLI is GPL-2.0-or-later. C library builds are available for common Linux, Windows, and macOS toolchains. | Strong low-latency candidate. Use the library API only. v1.11.1 restores safe behavior for the obsolete `LZ4_resetStreamHC()` initializer; v1.11.0 could write out of bounds for dirty state at compression levels >= 10. Verify the exact Rust binding and transitive licenses. |
 | Zstandard | **v1.6.0**, released 2026-11-23. | Upstream offers BSD OR GPL-2.0 licensing; select and preserve the BSD terms when redistributing the library. Upstream documents C/C++ builds across common desktop/server platforms. | Strong general-purpose candidate, but pin only after the chosen Rust binding is confirmed to use a patched upstream library. v1.6.0 fixes CVE-2026-124851; versions 1.5.1–1.5.7 are affected by that decoder information-disclosure issue. |
 | Brotli | **v1.2.1**, released 2026-10-21. | MIT. Upstream source supports common native build environments; bindings may have different platform and build requirements. | Keep optional for workloads where its ratio is useful. CVE-2026-111497 affects upstream versions 1.0.3–1.2.0 on all platforms; use a fixed release (1.0.10, 1.1.1, or 1.2.1) or a verified vendor backport before decoding untrusted streams. |
-| SIMD and runtime dispatch | Stable Rust `std::arch` architecture intrinsics are available; portable `std::simd` remains nightly-only. Google Highway latest visible release tag: **1.2.0**. | Highway is C++, dual-licensed Apache-2.0 OR BSD-3-Clause, and documents x86, Arm, RISC-V, and WebAssembly targets. C++ build and FFI boundaries add complexity. | Profile first. Prefer scalar reference code plus stable Rust architecture intrinsics and safe runtime feature detection for a proven hotspot. Do not use nightly portable SIMD in the stable engine. Keep Highway as an experimental comparison only. |
+| SIMD and runtime dispatch | Stable Rust `std::arch` architecture intrinsics are available; portable `std::simd` remains nightly-only. Google Highway latest release tag: **1.4.0**, released 2026-04-23. | Highway is C++, primarily dual-licensed Apache-2.0 OR BSD-3-Clause; `hwy/contrib/random/random-inl.h` is CC0-1.0. Release 1.4.0 adds or improves RVV, LSX/LASX, and SVE dispatch. C++ build and FFI boundaries add complexity. | Profile first. Prefer scalar reference code plus stable Rust architecture intrinsics and safe runtime feature detection for a proven hotspot. Do not use nightly portable SIMD in the stable engine. Keep Highway as an experimental comparison only. |
 | CPU targets | AVX2/AVX-512-family, Arm NEON/SVE/SVE2, RISC-V Vector, and WebAssembly SIMD are relevant targets. | Availability depends on CPU, OS, compiler, and runtime. WebAssembly SIMD is a compile-time module feature; it is not equivalent to native per-function CPU dispatch. | Ship a portable scalar path. Add architecture-specific paths only behind tested feature detection or target-specific builds. Test unsupported-CPU fallback and avoid raising the baseline ISA accidentally. |
 | Browser WebAssembly | Rust `wasm32-unknown-unknown` is a Tier 2 target. The Rust target documentation notes that filesystem operations fail and thread spawning panics on this target. | Browser integration normally uses a JavaScript boundary such as wasm-bindgen. WebAssembly SIMD requires a compatible browser engine and an appropriately built module. | Defer until the engine API has bounded-memory and streaming semantics. Use explicit browser file handles and cancellation; provide a scalar-compatible build and test browser memory limits. Do not treat a successful wasm compile as browser runtime validation. |
-| WASI and sandboxed execution | WASI **0.3.2**, released 2026-10-13; wasi-sdk **34.0**, released 2026-08-25; Wasmtime **v50.0.0** is the latest release shown by the upstream release page checked. | WASI 0.3 uses Component Model async primitives. wasi-sdk is a C/C++ toolchain, not a Rust dependency. Wasmtime release notes include security and correctness fixes; keep runtimes patched. | Not needed for the first CLI. Revisit WASI for a future sandbox/plugin boundary, separately from browser WASM. Choose a runtime only after threat-modeling filesystem, fuel, memory, and host-call permissions. |
-| Desktop shell | Tauri **v2.12.7**, released 2026-11-18. | MIT OR Apache-2.0. Tauri v2 uses the system webview: WebView2 on Windows, WKWebView on macOS, and WebKitGTK 4.1 on Linux. Upstream lists Windows 10+, macOS 10.15+, and Linux with the required WebKitGTK runtime. | Preferred candidate for a later desktop beta, not a current dependency. Build and runtime-test on each target OS; system webview versions and Linux packaging are operational dependencies. |
+| WASI and sandboxed execution | WASI **v0.3.2**, released 2026-10-13; wasi-sdk **wasi-sdk-34**, released 2026-08-25; Wasmtime **v51.0.0**, released 2026-11-20. | WASI 0.3 uses Component Model async primitives. wasi-sdk is an Apache-2.0 C/C++ toolchain, not a Rust dependency. Wasmtime is Apache-2.0 and supports WASI/component execution; keep runtimes patched and verify the exact component/WASI profile. | Not needed for the first CLI. Revisit WASI for a future sandbox/plugin boundary, separately from browser WASM. Choose a runtime only after threat-modeling filesystem, fuel, memory, and host-call permissions. |
+| Desktop shell | Tauri **v2.12.7**, released 2026-11-18. | MIT OR Apache-2.0. Tauri v2 uses WebView2 on Windows, WKWebView on macOS, and WebKitGTK 4.1 on Linux; upstream lists Windows 10+, macOS 10.15+, and Linux with the required WebKitGTK runtime. The v2.12.7 release's own Cargo Audit output flags several unmaintained transitive crates with no fixed upgrades. | Preferred candidate for a later desktop beta, not a current dependency. Re-run cargo-audit on the exact selected Tauri graph before adoption; build and runtime-test each OS because system webviews and Linux packaging are operational dependencies. |
 | Fuzzing | cargo-fuzz **0.13.2**, released 2026-06-09; libFuzzer remains the underlying engine. | MIT OR Apache-2.0. The upstream project requires nightly Rust and LLVM sanitizer support; documented support is x86-64/AArch64 on Unix-like systems, not Windows. | Keep fuzzing separate from stable product builds. Retain deterministic regression seeds and run supported fuzz jobs in CI. Do not imply Windows fuzz coverage from Windows unit-test coverage. |
 | Undefined-behavior testing | Miri is available as a Rust nightly component. Rust sanitizers use unstable `-Zsanitizer` flags. | Miri is an interpreter and does not model most native FFI or OS APIs; sanitizer support varies by sanitizer and target. | Use as supplemental targeted checks for pure-Rust unsafe code and supported targets. Neither replaces native runtime tests, fuzzing, or review. |
-| Dependency policy and audit | cargo-audit **0.22.2** is the latest release verified on the RustSec release page; cargo-deny **0.20.2** is the latest release verified on its upstream page. | Both projects are MIT OR Apache-2.0. They inspect advisory and dependency/license policy; results depend on fresh advisory data and accurate configuration. | Keep audit and license checks in CI. Review ignored advisories and allowed licenses explicitly; never convert a warning into an undocumented blanket allow. |
-| SBOM | Syft **v1.57.1**, released 2026-11-09. | Apache-2.0; generates SBOMs across multiple package ecosystems and filesystem/archive targets. | Generate a release SBOM from the exact release inputs. Verify that the selected output format includes Rust/Cargo dependencies and retain the tool version and raw output. |
-| Release packaging | cargo-dist **0.33.0**, released 2026-09-10. | MIT OR Apache-2.0. Upstream release artifacts cover common Linux, macOS, and Windows architectures; signing support varies by platform and provider. | Evaluate after the CLI is stable. Do not equate generated checksums or attestations with reproducible builds. Verify each artifact on its target OS. |
-| Artifact signing and verification | cosign **v3.1.3**, released 2026-08-06. | Apache-2.0. Supports signing and verification workflows; the upstream release fixed a verification bypass involving an unexpected public key in a legacy bundle. | Evaluate keyless or managed-key signing with a documented identity and trust policy. Pin the verifier version and test verification from a clean machine before claiming signed releases. |
+| Dependency policy and audit | Latest tagged releases: cargo-audit **0.23.0** (2026-11-10) and cargo-deny **0.22.2** (2026-11-27). The cargo-audit upstream `main` manifest currently says 0.24.0, but that is not a tagged release. | Both tools are MIT OR Apache-2.0. cargo-deny 0.22.2 requires Rust 1.95; treat these as development tools, not project runtime dependencies. Advisory results depend on fresh database data and accurate configuration. | Keep audit and license checks in CI using a toolchain suitable for the tools' MSRV. Review ignored advisories and allowed licenses explicitly; never convert a warning into an undocumented blanket allow. |
+| SBOM | Syft **v1.57.2**, released 2026-11-16. | Apache-2.0; generates SBOMs across multiple package ecosystems and filesystem/archive targets. | Generate a release SBOM from the exact release inputs. Verify that the selected output format includes Rust/Cargo dependencies and retain the tool version and raw output. |
+| Release packaging | cargo-dist **0.34.0**, released 2026-11-02. | MIT OR Apache-2.0. Upstream provides release packaging for common Linux, macOS, and Windows targets; signing and runner coverage vary by target (the 0.34.0 release changes the Apple Silicon macOS runner). | Evaluate after the CLI is stable. Do not equate generated checksums or attestations with reproducible builds. Verify each artifact on its target OS. |
+| Artifact signing and verification | cosign **v3.1.6**, released 2026-11-25. | Apache-2.0. The release tightens verification around the expected cosign signature payload type and checks that locally read manifests match their claimed digest. | Evaluate keyless or managed-key signing with a documented identity and trust policy. Pin the verifier version and test verification from a clean machine before claiming signed releases. |
 
 ## Security-sensitive upstream changes
 
-Two codec advisories materially affect the future engine's decoder choices:
+Three upstream codec changes materially affect future engine integration:
+
+- **LZ4 v1.11.1:** fixes an out-of-bounds write in the obsolete `LZ4_resetStreamHC()` path when a dirty state is used at compression levels >= 10. The upstream recommends maintained applications migrate to `LZ4_initStreamHC()`. Do not pin v1.11.0 for this API path.
 
 - **Zstandard CVE-2026-124851:** upstream v1.6.0 is the fixed release for the issue affecting v1.5.1–v1.5.7. The upstream v1.6.0 release notes describe the streaming-decompression memory disclosure and additional decoder/encoder fixes. Do not vendor or statically link an affected library version.
 - **Brotli CVE-2026-111497:** NVD records affected Google Brotli versions 1.0.3 through 1.2.0 and lists 1.0.10, 1.1.1, and 1.2.1 as fixed versions. The issue is a decoder buffer overflow; treat all untrusted compressed input as security-sensitive.
@@ -56,7 +58,7 @@ These advisories are not a substitute for auditing the exact crate binding, bund
 5. Profile planner overhead and the NARF candidate search before introducing SIMD, parallelism, or C++ FFI.
 6. Add desktop and browser builds only after stable API, bounded streaming, cancellation, and platform runtime tests.
 
-## Sources checked on 2026-11-29
+## Sources checked on 2026-11-30
 
 All links below point to official release announcements, upstream repositories, upstream documentation, or primary security advisories.
 
@@ -66,12 +68,12 @@ All links below point to official release announcements, upstream repositories, 
 - Rust portable SIMD status (nightly-only): https://doc.rust-lang.org/stable/std/simd/
 - Rust WebAssembly target notes: https://doc.rust-lang.org/beta/rustc/platform-support/wasm32-unknown-unknown.html
 - Rust WebAssembly SIMD intrinsics: https://doc.rust-lang.org/core/arch/wasm32/
-- Google Highway releases: https://github.com/google/highway/releases
+- Google Highway 1.4.0 release: https://github.com/google/highway/releases/tag/1.4.0
 - Google Highway targets and design: https://github.com/google/highway
-- Google Highway license: https://github.com/google/highway/blob/master/LICENSE
+- Google Highway license and CC0 exception: https://github.com/google/highway/blob/1.4.0/LICENSE
 
 ### Compression
-- LZ4 v1.11.0 release: https://github.com/lz4/lz4/releases/tag/v1.11.0
+- LZ4 v1.11.1 release: https://github.com/lz4/lz4/releases/tag/v1.11.1
 - LZ4 library and license distinction: https://github.com/lz4/lz4
 - Zstandard v1.6.0 release and CVE-2026-124851 notes: https://github.com/meta/zstd/releases/tag/v1.6.0
 - Zstandard upstream license: https://github.com/meta/zstd/blob/dev/LICENSE
@@ -84,7 +86,7 @@ All links below point to official release announcements, upstream repositories, 
 - WASI v0.3.2 release: https://github.com/WebAssembly/WASI/releases/tag/v0.3.2
 - WASI Component Model roadmap: https://github.com/bytecodealliance/wasi.dev/blob/main/docs/roadmap.md
 - wasi-sdk 34.0 release: https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34
-- Wasmtime releases: https://github.com/bytecodealliance/wasmtime/releases
+- Wasmtime v51.0.0 release: https://github.com/bytecodealliance/wasmtime/releases/tag/v51.0.0
 - Tauri v2.12.7 release: https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.12.7
 - Tauri platform and architecture documentation: https://github.com/tauri-apps/tauri
 - Tauri license metadata: https://github.com/tauri-apps/tauri/blob/dev/LICENSE.spdx
@@ -94,15 +96,15 @@ All links below point to official release announcements, upstream repositories, 
 - cargo-fuzz requirements and license: https://github.com/rust-fuzz/cargo-fuzz
 - Miri usage and limitations: https://github.com/rust-lang/miri
 - Rust sanitizer status: https://doc.rust-lang.org/stable/unstable-book/compiler-flags/sanitizer.html
-- cargo-audit releases: https://github.com/rustsec/rustsec/releases
+- cargo-audit v0.23.0 release: https://github.com/rustsec/rustsec/releases/tag/cargo-audit/v0.23.0
 - cargo-audit license and usage: https://github.com/rustsec/rustsec
-- cargo-deny 0.20.2 release: https://github.com/EmbarkStudios/cargo-deny/releases/tag/0.20.2
+- cargo-deny 0.22.2 release: https://github.com/EmbarkStudios/cargo-deny/releases/tag/0.22.2
 - cargo-deny license and policy features: https://github.com/EmbarkStudios/cargo-deny
-- Syft v1.57.1 release: https://github.com/anchore/syft/releases/tag/v1.57.1
+- Syft v1.57.2 release: https://github.com/anchore/syft/releases/tag/v1.57.2
 - Syft license and supported SBOM inputs: https://github.com/anchore/syft
-- cargo-dist 0.33.0 release: https://github.com/axodotdev/cargo-dist/releases/tag/v0.33.0
+- cargo-dist 0.34.0 release: https://github.com/axodotdev/cargo-dist/releases/tag/v0.34.0
 - cargo-dist upstream repository: https://github.com/axodotdev/cargo-dist
-- cosign v3.1.3 release: https://github.com/sigstore/cosign/releases/tag/v3.1.3
+- cosign v3.1.6 release: https://github.com/sigstore/cosign/releases/tag/v3.1.6
 - cosign license: https://github.com/sigstore/cosign/blob/main/LICENSE
 
 ## Recheck trigger
