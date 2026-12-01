@@ -1,4 +1,4 @@
-use cipher1_core::{decode_with_limits, encode, DecodeLimits, FrameError};
+use cipher1_core::{decode_with_limits, encode, DecodeLimits};
 use std::env;
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};
