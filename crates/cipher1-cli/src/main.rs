@@ -246,7 +246,7 @@ mod tests {
     #[test]
     fn round_trips_empty_binary_and_large_inputs() {
         let dir = TestDir::new();
-        let cases = vec![
+        let cases = [
             Vec::new(),
             vec![0, 1, 2, 0, 255, 128, 42],
             (0..1024 * 1024).map(|index| (index % 251) as u8).collect(),
