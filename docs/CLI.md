@@ -52,6 +52,6 @@ independent security audit.
   The default 64 MiB limit bounds this behavior; this is not streaming I/O.
 - Atomic no-overwrite publication depends on same-filesystem hard-link support.
 - The CLI is a developer preview, not a stable compatibility promise.
-- Interrupted-write behavior is covered by failure-path cleanup tests, but
-  power-loss durability and directory metadata durability are not guaranteed
-  across platforms.
+- A failed no-clobber publication is tested for temporary-file cleanup. Process
+  termination during a write has not been fault-injected. Power-loss durability
+  and directory metadata durability are not guaranteed across platforms.
