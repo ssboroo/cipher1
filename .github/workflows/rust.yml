@@ -60,7 +60,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           rustup toolchain install 1.85.0 --profile minimal
-          cargo +1.85.0 check --workspace --lib
+          cargo +1.85.0 check --workspace
 
       - name: Check dependency supply chain
         shell: bash
