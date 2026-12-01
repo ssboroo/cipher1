@@ -1,0 +1,57 @@
+# CIPHER-1 CLI Developer Preview
+
+The initial `cipher1` command-line interface uses the existing C1NX version-1
+frame API from `cipher1-core`. It is a bounded framing and integrity wrapper,
+not a compression command. It does not invoke NARF.
+
+## Build
+
+```sh
+cargo build --release -p cipher1-cli
+```
+
+The executable is produced by Cargo as `cipher1`.
+
+## Commands
+
+```sh
+cipher1 --version
+cipher1 inspect backup.c1nx
+cipher1 encode backup.bin backup.c1nx
+cipher1 decode backup.c1nx restored.bin
+cipher1 decode backup.c1nx restored.bin --max-output-bytes 16777216
+```
+
+- `encode` wraps the input bytes in a C1NX v1 frame.
+- `inspect` validates the complete frame and its unkeyed BLAKE3 digest.
+- `decode` validates the frame and writes the original payload.
+- The default input/output limit is 64 MiB. Decode and inspect limits can be
+  lowered or raised with `--max-output-bytes`.
+- The source file is never modified.
+- Existing destination files are never overwritten.
+- Output is written to a temporary file in the destination directory, synced,
+  then published using a same-directory hard link. This is an atomic
+  create-if-absent operation on filesystems that support hard links. If the
+  filesystem does not support hard links, the command fails without falling
+  back to a potentially overwriting rename.
+- A failed encode/decode does not publish a partial destination.
+
+## Format and security boundaries
+
+C1NX v1 adds a 48-byte header and an unkeyed BLAKE3 digest. The digest detects
+accidental corruption but does not authenticate the sender. C1NX v1 does not
+compress or encrypt data.
+
+NARF remains a separate experimental reversible transform and is not exposed by
+this CLI. C1AE is not part of this command interface and has not received an
+independent security audit.
+
+## Current limitations
+
+- The implementation buffers each input and encoded/decoded result in memory.
+  The default 64 MiB limit bounds this behavior; this is not streaming I/O.
+- Atomic no-overwrite publication depends on same-filesystem hard-link support.
+- The CLI is a developer preview, not a stable compatibility promise.
+- Interrupted-write behavior is covered by failure-path cleanup tests, but
+  power-loss durability and directory metadata durability are not guaranteed
+  across platforms.
