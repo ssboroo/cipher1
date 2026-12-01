@@ -165,9 +165,16 @@ fn create_temp_file(output: &Path) -> io::Result<(PathBuf, File)> {
 }
 
 fn publish_new(output: &Path, bytes: &[u8]) -> io::Result<()> {
+    publish_new_with(output, |file| file.write_all(bytes))
+}
+
+fn publish_new_with(
+    output: &Path,
+    write_contents: impl FnOnce(&mut File) -> io::Result<()>,
+) -> io::Result<()> {
     let (temp_path, mut temp_file) = create_temp_file(output)?;
     let write_result = (|| {
-        temp_file.write_all(bytes)?;
+        write_contents(&mut temp_file)?;
         temp_file.sync_all()
     })();
     drop(temp_file);
@@ -276,6 +283,27 @@ mod tests {
         assert_eq!(fs::read(&input).expect("read source"), b"source");
         assert_eq!(fs::read(&output).expect("read existing"), b"keep-me");
         assert_eq!(fs::read_dir(&dir.0).expect("list directory").count(), 2);
+    }
+
+    #[test]
+    fn interrupted_write_never_publishes_partial_output() {
+        let dir = TestDir::new();
+        let output = dir.path("interrupted.bin");
+
+        let result = publish_new_with(&output, |file| {
+            file.write_all(b"partial bytes")?;
+            Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "simulated interrupted write",
+            ))
+        });
+
+        assert_eq!(
+            result.expect_err("interrupted write must fail").kind(),
+            io::ErrorKind::Interrupted
+        );
+        assert!(!output.exists());
+        assert_eq!(fs::read_dir(&dir.0).expect("list directory").count(), 0);
     }
 
     #[test]
