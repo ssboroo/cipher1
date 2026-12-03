@@ -10,6 +10,8 @@ The `cipher1` CLI currently exposes the C1NX v1 binary frame API:
 - `cipher1 inspect <file>` validates a C1NX frame and reports its version and payload size.
 - `cipher1 encode <input> <output>` wraps a file in a C1NX v1 frame.
 - `cipher1 decode <input> <output>` verifies a frame and extracts its payload.
+- `cipher1 transform encode <input> <output>` applies the experimental NARF/NEXUS v3 reversible preprocessing.
+- `cipher1 transform decode <input> <output>` restores the original bytes.
 - `--max-output-bytes <n>` can be supplied to `inspect` and `decode`; the default limit is 64 MiB.
 
 The CLI refuses to overwrite an existing destination, reads inputs with a configured bound, and publishes outputs through a same-directory temporary file followed by a no-clobber hard link. The source file is not modified.
@@ -18,7 +20,8 @@ The CLI refuses to overwrite an existing destination, reads inputs with a config
 
 - No compression is performed by the C1NX CLI.
 - C1NX's BLAKE3 digest is unkeyed: it detects accidental corruption but does not authenticate a sender.
-- The CLI does not expose NARF or C1AE in this first preview.
+- NARF is exposed only as experimental lossless preprocessing; it is not encryption and is not guaranteed to reduce size.
+- C1AE is not exposed by this CLI.
 - The CLI buffers each input in memory; it is not streaming.
 - No key management, sender identity, replay protection, or network protocol is provided.
 - The preview is not a security-certified or production-supported release.
@@ -40,6 +43,8 @@ cipher1 --version
 cipher1 encode ./message.bin ./message.c1nx
 cipher1 inspect ./message.c1nx
 cipher1 decode ./message.c1nx ./message-restored.bin
+cipher1 transform encode ./message.bin ./message.narf
+cipher1 transform decode ./message.narf ./message-narf-restored.bin
 ```
 
 To use a smaller decode/inspection limit:
