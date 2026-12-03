@@ -1,4 +1,5 @@
 use cipher1_core::{decode_with_limits, encode, DecodeLimits};
+use nexus_transform::{decode_with_limits as transform_decode_with_limits, encode as transform_encode, DecodeLimits as TransformDecodeLimits};
 use std::env;
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};
@@ -17,7 +18,9 @@ fn usage() -> &'static str {
   cipher1 --version
   cipher1 inspect <file> [--max-output-bytes <n>]
   cipher1 encode <input> <output>
-  cipher1 decode <input> <output> [--max-output-bytes <n>]"
+  cipher1 decode <input> <output> [--max-output-bytes <n>]
+  cipher1 transform encode <input> <output>
+  cipher1 transform decode <input> <output> [--max-output-bytes <n>]"
 }
 
 fn parse_limit(value: &str) -> Result<usize, Box<dyn Error>> {
@@ -74,6 +77,33 @@ fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
                 max_output,
             )?;
             println!("Decoded {payload_bytes} bytes from C1NX v1.");
+        }
+        "transform" if args.len() == 4 && args[1] == "encode" => {
+            let input = read_bounded(Path::new(&args[2]), DEFAULT_MAX_BYTES)?;
+            let encoded = transform_encode(&input);
+            publish_new(Path::new(&args[3]), &encoded)?;
+            println!(
+                "Transformed {} bytes into {} bytes (NARF/NEXUS v3; lossless preprocessing, not compression or encryption).",
+                input.len(), encoded.len()
+            );
+        }
+        "transform" if (args.len() == 4 || args.len() == 6) && args[1] == "decode" => {
+            let max_output = if args.len() == 6 {
+                if args[4] != "--max-output-bytes" {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, usage()).into());
+                }
+                parse_limit(&args[5])?
+            } else {
+                DEFAULT_MAX_BYTES
+            };
+            let input = read_bounded(Path::new(&args[2]), max_output.saturating_add(17))?;
+            let decoded = transform_decode_with_limits(
+                &input,
+                TransformDecodeLimits { max_output_len: max_output },
+            )?;
+            let len = decoded.len();
+            publish_new(Path::new(&args[3]), &decoded)?;
+            println!("Restored {len} bytes from NARF/NEXUS transform.");
         }
         _ => return Err(io::Error::new(io::ErrorKind::InvalidInput, usage()).into()),
     }
