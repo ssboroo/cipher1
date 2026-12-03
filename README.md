@@ -28,6 +28,32 @@ This is an engineering smoke test, not a publication-quality compression study. 
 
 See [benchmark methodology](docs/BENCHMARK_METHODOLOGY.md), [validation plan](docs/NEXUS_VALIDATION_PLAN.md), and [research status](docs/RESEARCH_STATUS.md).
 
+## Python SDK
+
+A thin Python wrapper for the `cipher1` CLI is available under `python/cipher1_sdk`. It supports C1NX frame operations and the experimental NARF transform. See the [Python SDK guide](python/cipher1_sdk/README.md).
+
+## Validation and release preparation
+
+- [Public corpus benchmark instructions](docs/PUBLIC_CORPUS_BENCHMARK.md)
+- [External security audit scope](docs/EXTERNAL_SECURITY_AUDIT_SCOPE.md)
+- [Security policy](SECURITY.md)
+
+## Developer preview CLI
+
+A bounded `cipher1` command-line preview is being prepared for C1NX v1 framing and integrity checks. It supports `--version`, `inspect`, `encode`, and `decode`. It does **not** compress data, and the unkeyed BLAKE3 digest is not authentication. The CLI buffers files in memory and defaults to a 64 MiB limit.
+
+Build and try it:
+
+```sh
+cargo build --release -p cipher1-cli
+./target/release/cipher1 --version
+./target/release/cipher1 encode ./input.bin ./input.c1nx
+./target/release/cipher1 inspect ./input.c1nx
+./target/release/cipher1 decode ./input.c1nx ./restored.bin
+```
+
+See the [Developer Preview guide](docs/DEVELOPER_PREVIEW.md) and [preview release checklist](docs/DEVELOPER_PREVIEW_RELEASE_CHECKLIST.md). This is an experimental developer preview candidate, not a production security product.
+
 ## Documentation
 
 - [C1AE authenticated-encryption usage](docs/C1AE_USAGE.md)
@@ -41,6 +67,8 @@ See [benchmark methodology](docs/BENCHMARK_METHODOLOGY.md), [validation plan](do
 - [Rust dependency supply-chain controls](docs/SUPPLY_CHAIN_SECURITY.md)
 - [Validation plan](docs/NEXUS_VALIDATION_PLAN.md)
 - [Current research status and release gates](docs/RESEARCH_STATUS.md)
+- [Developer Preview CLI guide](docs/DEVELOPER_PREVIEW.md)
+- [Developer Preview release checklist](docs/DEVELOPER_PREVIEW_RELEASE_CHECKLIST.md)
 
 ## License
 

@@ -53,6 +53,17 @@ jobs:
       - name: Run tests
         run: cargo test --workspace
 
+      - name: Build Developer Preview CLI
+        run: cargo build --release -p cipher1-cli
+
+      - name: Cross-platform CLI smoke tests
+        env:
+          CIPHER1_BIN: ${{ runner.os == 'Windows' && 'target/release/cipher1.exe' || 'target/release/cipher1' }}
+          PYTHONPATH: python/cipher1_sdk
+        run: |
+          python -m unittest discover -s tools/cli-smoke -p 'test_*.py' -v
+          python -m unittest discover -s python/cipher1_sdk/tests -p 'test_*.py' -v
+
       - name: Test public corpus benchmark runner
         run: cargo test -p narf-corpus-bench --features host-benchmark
 
@@ -60,7 +71,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           rustup toolchain install 1.85.0 --profile minimal
-          cargo +1.85.0 check --workspace --lib
+          cargo +1.85.0 check --workspace
 
       - name: Check dependency supply chain
         shell: bash
@@ -103,6 +114,30 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo bench -p nexus-transform --bench narf_baseline | tee target/narf-baseline.csv
 
+      - name: Download Canterbury public corpus
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p target/canterbury
+          curl --fail --location --retry 3 https://corpus.canterbury.ac.nz/cantrbry.zip -o target/cantrbry.zip
+          unzip -q target/cantrbry.zip -d target/canterbury
+
+      - name: Create verified Canterbury corpus manifest
+        if: runner.os == 'Linux'
+        run: |
+          python tools/narf-corpus-bench/scripts/create_manifest.py \
+            --corpus-dir target/canterbury --output target/canterbury.tsv
+
+      - name: Benchmark Canterbury against NARF, LZ4 and Zstandard
+        if: runner.os == 'Linux'
+        run: |
+          cargo run --release -p narf-corpus-bench --features host-benchmark -- \
+            --corpus-id canterbury-1997 \
+            --corpus-dir target/canterbury \
+            --manifest target/canterbury.tsv \
+            --output-csv target/canterbury-benchmark.csv \
+            --metadata-out target/canterbury-benchmark-metadata.txt \
+            --warmups 5 --samples 30
+
       - name: Archive benchmark CSV
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
@@ -111,4 +146,7 @@ jobs:
           path: |
             target/narf-baseline.csv
             target/narf-baseline-metadata.txt
+            target/canterbury-benchmark.csv
+            target/canterbury-benchmark-metadata.txt
+            target/canterbury.tsv
           if-no-files-found: error
