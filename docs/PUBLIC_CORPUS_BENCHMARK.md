@@ -6,11 +6,20 @@ The repository includes a reproducible corpus-manifest generator and a Rust benc
 
 Use legally redistributable public datasets only. Keep corpus files outside the repository and record each dataset's name, source URL, license, retrieval date, and version. Do not mix different corpus versions in one benchmark report.
 
-Create a SHA-256 manifest:
+The first reproducible baseline should use the fixed 11-file **Canterbury Corpus**. Its official project describes it as a benchmark for lossless compression research and publishes the corpus as `cantrbry.zip` / `cantrbry.tar.gz` ([official corpus descriptions](https://corpus.canterbury.ac.nz/descriptions/)).
+
+Download and prepare it (keep the downloaded archive and extracted data outside the Git repository):
 
 ```sh
-python tools/narf-corpus-bench/scripts/create_manifest.py --help
+mkdir -p ./bench-data/canterbury
+curl -fL https://corpus.canterbury.ac.nz/cantrbry.zip -o ./bench-data/cantrbry.zip
+unzip -q ./bench-data/cantrbry.zip -d ./bench-data/canterbury
+python tools/narf-corpus-bench/scripts/create_manifest.py \
+  --corpus-dir ./bench-data/canterbury \
+  --output ./bench-data/canterbury.tsv
 ```
+
+If the archive extracts into a nested directory, point `--corpus-dir` at the directory containing the corpus files. Record the archive SHA-256 and retrieval date alongside the results.
 
 The manifest format is UTF-8 TSV:
 
@@ -24,7 +33,7 @@ The manifest generator validates file paths and records file hashes. Keep the ma
 
 ```sh
 cargo run --release -p narf-corpus-bench --features host-benchmark -- \
-  --corpus-id YOUR_CORPUS_ID \
+  --corpus-id canterbury-1997 \
   --corpus-dir /path/to/corpus \
   --manifest /path/to/manifest.tsv \
   --output-csv ./narf-public-corpus.csv \
