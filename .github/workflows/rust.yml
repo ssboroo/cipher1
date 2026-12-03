@@ -53,6 +53,17 @@ jobs:
       - name: Run tests
         run: cargo test --workspace
 
+      - name: Build Developer Preview CLI
+        run: cargo build --release -p cipher1-cli
+
+      - name: Cross-platform CLI smoke tests
+        env:
+          CIPHER1_BIN: ${{ runner.os == 'Windows' && 'target/release/cipher1.exe' || 'target/release/cipher1' }}
+          PYTHONPATH: python/cipher1_sdk
+        run: |
+          python -m unittest discover -s tools/cli-smoke -p 'test_*.py' -v
+          python -m unittest discover -s python/cipher1_sdk/tests -p 'test_*.py' -v
+
       - name: Test public corpus benchmark runner
         run: cargo test -p narf-corpus-bench --features host-benchmark
 
