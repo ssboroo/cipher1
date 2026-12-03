@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 from pathlib import Path
-from typing import Union
+from typing import Optional, Union
 
 PathLike = Union[str, os.PathLike[str]]
 
@@ -17,7 +17,7 @@ class Cipher1Error(RuntimeError):
 class Cipher1:
     """Invoke a CIPHER-1 CLI executable without using a shell."""
 
-    def __init__(self, binary: str = "cipher1", timeout: float | None = None):
+    def __init__(self, binary: str = "cipher1", timeout: Optional[float] = None):
         self.binary = binary
         self.timeout = timeout
 
