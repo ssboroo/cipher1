@@ -102,12 +102,16 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           mkdir -p target
+          cpu="$(awk -F: '/model name/ {gsub(/^[[:space:]]+/, "", $2); print $2; exit}' /proc/cpuinfo)"
+          if [[ -z "$cpu" ]]; then
+            cpu="unavailable"
+          fi
           {
             echo "# rustc=$(rustc --version)"
             echo "# cargo=$(cargo --version)"
             echo "# runner=$RUNNER_OS/$RUNNER_ARCH"
             echo "# kernel=$(uname -srmo)"
-            echo "# cpu=$(awk -F: '/model name/ {gsub(/^[[:space:]]+/, \"\", $2); print $2; exit}' /proc/cpuinfo)"
+            echo "# cpu=$cpu"
           } > target/narf-baseline-metadata.txt
 
       - name: Run NARF baseline benchmark
