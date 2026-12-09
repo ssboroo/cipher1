@@ -33,6 +33,7 @@ See [benchmark methodology](docs/BENCHMARK_METHODOLOGY.md), [validation plan](do
 - [C1AE authenticated-encryption usage](docs/C1AE_USAGE.md)
 - [Protected compression and encryption pipeline](docs/PIPELINE_USAGE.md)
 - [NARF v3 algorithm specification](docs/NEXUS_ALGORITHM_SPEC.md)
+- [CIPHER-1 super compression engine research and delivery roadmap](docs/CIPHER1_SUPER_ENGINE_ROADMAP.md)
 - [NARF preliminary benchmark results](docs/NARF_BASELINE_RESULTS.md)
 - [Benchmark methodology and limitations](docs/BENCHMARK_METHODOLOGY.md)
 - [Mathematical research and falsification criteria](docs/NEXUS_MATHEMATICAL_RESEARCH.md)
