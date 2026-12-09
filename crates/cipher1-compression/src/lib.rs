@@ -223,14 +223,14 @@ impl CompressionEngine {
         &mut self,
         backend: Box<dyn CodecBackend>,
     ) -> Result<(), CompressionError> {
-        if self.backends.iter().any(|existing| existing.id() == backend.id()) {
+        let id = backend.id();
+        if self.backends.iter().any(|existing| existing.id() == id) {
             return Err(CompressionError::BackendFailure(format!(
-                "codec {:?} is already registered",
-                backend.id()
+                "codec {id:?} is already registered"
             )));
         }
         self.backends.push(backend);
-        self.measurements.retain(|measurement| measurement.codec != self.backends.last().expect("just pushed").id());
+        self.measurements.retain(|measurement| measurement.codec != id);
         Ok(())
     }
 
@@ -316,6 +316,11 @@ impl CompressionEngine {
                 CodecId::Identity
             }
         });
+        let codec = if codec == CodecId::Lz4 && input.len() > u32::MAX as usize {
+            CodecId::Identity
+        } else {
+            codec
+        };
         let backend = self.backend(codec)?;
         let payload = backend.compress(input)?;
         if payload.len() >= input.len() && codec != CodecId::Identity {
@@ -397,6 +402,7 @@ impl CompressionEngine {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "lz4")]
     #[test]
     fn lz4_round_trip_and_output_limit() {
         let engine = CompressionEngine::new();
@@ -440,6 +446,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "lz4")]
     #[test]
     fn corrupt_lz4_prefix_is_bounded_before_decode() {
         let engine = CompressionEngine::new();
