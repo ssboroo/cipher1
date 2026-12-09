@@ -12,7 +12,7 @@ Download and prepare it (keep the downloaded archive and extracted data outside 
 
 ```sh
 mkdir -p ./bench-data/canterbury
-curl -fL https://corpus.canterbury.ac.nz/cantrbry.zip -o ./bench-data/cantrbry.zip
+curl -fL https://corpus.canterbury.ac.nz/resources/cantrbry.zip -o ./bench-data/cantrbry.zip
 unzip -q ./bench-data/cantrbry.zip -d ./bench-data/canterbury
 python tools/narf-corpus-bench/scripts/create_manifest.py \
   --corpus-dir ./bench-data/canterbury \
