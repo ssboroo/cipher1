@@ -122,7 +122,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           mkdir -p target/canterbury
-          curl --fail --location --retry 3 https://corpus.canterbury.ac.nz/cantrbry.zip -o target/cantrbry.zip
+          curl --fail --location --retry 3 https://corpus.canterbury.ac.nz/resources/cantrbry.zip -o target/cantrbry.zip
           unzip -q target/cantrbry.zip -d target/canterbury
 
       - name: Create verified Canterbury corpus manifest
