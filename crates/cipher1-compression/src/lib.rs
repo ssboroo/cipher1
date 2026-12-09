@@ -141,6 +141,19 @@ impl CodecBackend for NarfBackend {
         input: &[u8],
         max_output_bytes: usize,
     ) -> Result<Vec<u8>, CompressionError> {
+        if input.get(..4) == Some(b"NXAR") && input.len() >= 17 {
+            let declared_bytes: [u8; 8] = input[7..15]
+                .try_into()
+                .map_err(|_| CompressionError::InvalidFrame)?;
+            let declared_u64 = u64::from_be_bytes(declared_bytes);
+            let declared = usize::try_from(declared_u64).unwrap_or(usize::MAX);
+            if declared > max_output_bytes {
+                return Err(CompressionError::OutputLimitExceeded {
+                    declared,
+                    limit: max_output_bytes,
+                });
+            }
+        }
         nexus_transform::decode_with_limits(
             input,
             nexus_transform::DecodeLimits { max_output_len: max_output_bytes },
@@ -452,7 +465,6 @@ mod tests {
         assert!(matches!(
             engine.decompress(&block, input.len() - 1),
             Err(CompressionError::OutputLimitExceeded { .. })
-                | Err(CompressionError::BackendFailure(_))
         ));
     }
 
