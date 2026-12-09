@@ -141,7 +141,7 @@ impl CodecBackend for NarfBackend {
         input: &[u8],
         max_output_bytes: usize,
     ) -> Result<Vec<u8>, CompressionError> {
-        if input.get(..4) == Some(b"NXAR") && input.len() >= 17 {
+        if input.starts_with(b"NXAR") && input.len() >= 17 {
             let declared_bytes: [u8; 8] = input[7..15]
                 .try_into()
                 .map_err(|_| CompressionError::InvalidFrame)?;
