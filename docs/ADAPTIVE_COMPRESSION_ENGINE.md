@@ -9,13 +9,14 @@ Build a lossless, portable compression engine that optimizes real encode/decode 
 The first engine crate provides:
 
 - A small backend interface for identity and optional codecs.
+- The existing NARF v3 transform as a measured backend, preserving the original mathematical research track.
 - A portable LZ4 backend behind the default `lz4` feature.
 - An optional Zstandard backend behind the `zstd` feature.
 - Separate encode and decode calibration, encoded-size ratio reporting, and three selection goals: speed, balanced, and density.
 - Output-size limits checked before decompression allocation where the frame exposes its declared size.
 - A lossless round-trip contract and tests for selection and malformed/oversized input.
 
-This crate is a codec execution layer, not a new compression format. The in-memory `EncodedBlock` is not yet a stable C1NX on-disk format. NARF remains a separate experimental preprocessing transform and is not implicitly inserted into the codec path.
+This crate is a codec execution layer, not a new compression format. The in-memory `EncodedBlock` is not yet a stable C1NX on-disk format. NARF remains an experimental reversible transform and is now available as one measured backend; it is never forced and is not treated as encryption.
 
 ## Planner policy
 
@@ -25,6 +26,8 @@ This crate is a codec execution layer, not a new compression format. The in-memo
 - If a codec expands the input, the engine stores identity bytes instead.
 - Without calibration, the portable LZ4 backend is the initial default when compiled in; otherwise identity is used.
 - Measurements are advisory for the sample and machine used. Workload-specific planning and repeated calibration remain necessary before broad claims.
+
+The original project vision and complete research, platform, security, and delivery gates are preserved in [CIPHER-1 Super Compression Engine Roadmap](CIPHER1_SUPER_ENGINE_ROADMAP.md).
 
 ## Performance roadmap
 
