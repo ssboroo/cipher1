@@ -1,0 +1,16 @@
+[package]
+name = "cipher1-compression"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Measured adaptive lossless compression engine for CIPHER-1"
+
+[features]
+default = ["lz4"]
+lz4 = ["dep:lz4_flex"]
+zstd = ["dep:zstd"]
+
+[dependencies]
+lz4_flex = { version = "0.11", optional = true }
+zstd = { version = "0.13", optional = true }
