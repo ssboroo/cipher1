@@ -53,6 +53,11 @@ jobs:
       - name: Run tests
         run: cargo test --workspace
 
+      - name: Test compression feature matrix
+        run: |
+          cargo test -p cipher1-compression --no-default-features
+          cargo test -p cipher1-compression --all-features
+
       - name: Test public corpus benchmark runner
         run: cargo test -p narf-corpus-bench --features host-benchmark
 
