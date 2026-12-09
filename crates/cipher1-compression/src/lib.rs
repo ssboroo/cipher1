@@ -15,6 +15,7 @@ const MIB: f64 = 1024.0 * 1024.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CodecId {
     Identity,
+    Narf,
     Lz4,
     Zstd,
 }
@@ -122,6 +123,32 @@ impl CodecBackend for IdentityBackend {
     }
 }
 
+/// Existing NARF v3 reversible preprocessing transform from the research core.
+/// This backend is measured like every other codec; it is never assumed to win.
+struct NarfBackend;
+
+impl CodecBackend for NarfBackend {
+    fn id(&self) -> CodecId {
+        CodecId::Narf
+    }
+
+    fn compress(&self, input: &[u8]) -> Result<Vec<u8>, CompressionError> {
+        Ok(nexus_transform::encode(input))
+    }
+
+    fn decompress(
+        &self,
+        input: &[u8],
+        max_output_bytes: usize,
+    ) -> Result<Vec<u8>, CompressionError> {
+        nexus_transform::decode_with_limits(
+            input,
+            nexus_transform::DecodeLimits { max_output_len: max_output_bytes },
+        )
+        .map_err(|error| CompressionError::BackendFailure(error.to_string()))
+    }
+}
+
 #[cfg(feature = "lz4")]
 struct Lz4Backend;
 
@@ -208,7 +235,7 @@ impl Default for CompressionEngine {
 impl CompressionEngine {
     pub fn new() -> Self {
         let mut engine = Self {
-            backends: vec![Box::new(IdentityBackend)],
+            backends: vec![Box::new(IdentityBackend), Box::new(NarfBackend)],
             measurements: Vec::new(),
         };
         #[cfg(feature = "lz4")]
@@ -401,6 +428,33 @@ impl CompressionEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_narf_transform_is_a_measured_backend() {
+        let mut engine = CompressionEngine::new();
+        let input = b"narf remains part of the original CIPHER-1 research direction ".repeat(1024);
+        let measurements = engine.calibrate(&input, 1, 3).unwrap();
+        assert!(measurements.iter().any(|entry| entry.codec == CodecId::Narf));
+        let block = engine.compress_auto(&input, OptimizationGoal::Balanced).unwrap();
+        assert_eq!(engine.decompress(&block, input.len()).unwrap(), input);
+    }
+
+    #[test]
+    fn narf_decoder_obeys_engine_output_limit() {
+        let engine = CompressionEngine::new();
+        let input = b"bounded NARF output ".repeat(100);
+        let payload = nexus_transform::encode(&input);
+        let block = EncodedBlock {
+            codec: CodecId::Narf,
+            original_len: input.len(),
+            payload,
+        };
+        assert!(matches!(
+            engine.decompress(&block, input.len() - 1),
+            Err(CompressionError::OutputLimitExceeded { .. })
+                | Err(CompressionError::BackendFailure(_))
+        ));
+    }
 
     #[cfg(feature = "lz4")]
     #[test]
