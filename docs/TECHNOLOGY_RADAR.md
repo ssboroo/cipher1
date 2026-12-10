@@ -1,7 +1,7 @@
 # CIPHER-1 Technology Radar
 
-**Assessment date:** 2026-11-30  
-**Repository baseline:** `main` at `d07d4523c1bccdd56b299140535e502ff146f025`  
+**Assessment date:** 2026-12-10  
+**Repository baseline:** `main` at `d07d4523c1bccdd56b299140535e502ff146f025` (rechecked 2026-12-10)  
 **Product direction:** one MIT OR Apache-2.0 open-source engine for developers and everyday users  
 **Priority:** correctness, safe usability, measured end-to-end performance, portability
 
@@ -18,11 +18,11 @@ This radar records facts verified from official release announcements, upstream 
 | SIMD and runtime dispatch | Stable Rust `std::arch` architecture intrinsics are available; portable `std::simd` remains nightly-only. Google Highway latest release tag: **1.4.0**, released 2026-04-23. | Highway is C++, primarily dual-licensed Apache-2.0 OR BSD-3-Clause; `hwy/contrib/random/random-inl.h` is CC0-1.0. Release 1.4.0 adds or improves RVV, LSX/LASX, and SVE dispatch. C++ build and FFI boundaries add complexity. | Profile first. Prefer scalar reference code plus stable Rust architecture intrinsics and safe runtime feature detection for a proven hotspot. Do not use nightly portable SIMD in the stable engine. Keep Highway as an experimental comparison only. |
 | CPU targets | AVX2/AVX-512-family, Arm NEON/SVE/SVE2, RISC-V Vector, and WebAssembly SIMD are relevant targets. | Availability depends on CPU, OS, compiler, and runtime. WebAssembly SIMD is a compile-time module feature; it is not equivalent to native per-function CPU dispatch. | Ship a portable scalar path. Add architecture-specific paths only behind tested feature detection or target-specific builds. Test unsupported-CPU fallback and avoid raising the baseline ISA accidentally. |
 | Browser WebAssembly | Rust `wasm32-unknown-unknown` is a Tier 2 target. The Rust target documentation notes that filesystem operations fail and thread spawning panics on this target. | Browser integration normally uses a JavaScript boundary such as wasm-bindgen. WebAssembly SIMD requires a compatible browser engine and an appropriately built module. | Defer until the engine API has bounded-memory and streaming semantics. Use explicit browser file handles and cancellation; provide a scalar-compatible build and test browser memory limits. Do not treat a successful wasm compile as browser runtime validation. |
-| WASI and sandboxed execution | WASI **v0.3.2**, released 2026-10-13; wasi-sdk **wasi-sdk-34**, released 2026-08-25; Wasmtime **v51.0.0**, released 2026-11-20. | WASI 0.3 uses Component Model async primitives. wasi-sdk is an Apache-2.0 C/C++ toolchain, not a Rust dependency. Wasmtime is Apache-2.0 and supports WASI/component execution; keep runtimes patched and verify the exact component/WASI profile. | Not needed for the first CLI. Revisit WASI for a future sandbox/plugin boundary, separately from browser WASM. Choose a runtime only after threat-modeling filesystem, fuel, memory, and host-call permissions. |
-| Desktop shell | Tauri **v2.12.7**, released 2026-11-18. | MIT OR Apache-2.0. Tauri v2 uses WebView2 on Windows, WKWebView on macOS, and WebKitGTK 4.1 on Linux; upstream lists Windows 10+, macOS 10.15+, and Linux with the required WebKitGTK runtime. The v2.12.7 release's own Cargo Audit output flags several unmaintained transitive crates with no fixed upgrades. | Preferred candidate for a later desktop beta, not a current dependency. Re-run cargo-audit on the exact selected Tauri graph before adoption; build and runtime-test each OS because system webviews and Linux packaging are operational dependencies. |
+| WASI and sandboxed execution | Latest verified GitHub release remains WASI **v0.3.2** (2026-10-13). The upstream schedule lists v0.3.3 for 2026-12-08, but a v0.3.3 release tag was not visible in the release listing checked on 2026-12-10; cooperative-threading Component Model feature adoption is recorded upstream on 2026-12-03; wasi-sdk **wasi-sdk-34**, released 2026-08-25; Wasmtime **v51.0.0**, released 2026-11-20. | WASI 0.3 uses Component Model async primitives. wasi-sdk is an Apache-2.0 C/C++ toolchain, not a Rust dependency. Wasmtime is Apache-2.0 and supports WASI/component execution; keep runtimes patched and verify the exact component/WASI profile. | Not needed for the first CLI. Revisit WASI for a future sandbox/plugin boundary, separately from browser WASM. Choose a runtime only after threat-modeling filesystem, fuel, memory, and host-call permissions. |
+| Desktop shell | Tauri **v2.13.0**, released 2026-11-28. | MIT OR Apache-2.0. Tauri v2 uses WebView2 on Windows, WKWebView on macOS, and WebKitGTK 4.1 on Linux; upstream lists Windows 10+, macOS 10.15+, and Linux with the required WebKitGTK runtime. The v2.12.7 release's own Cargo Audit output flags several unmaintained transitive crates with no fixed upgrades. | Preferred candidate for a later desktop beta, not a current dependency. Re-run cargo-audit on the exact selected Tauri graph before adoption; build and runtime-test each OS because system webviews and Linux packaging are operational dependencies. |
 | Fuzzing | cargo-fuzz **0.13.2**, released 2026-06-09; libFuzzer remains the underlying engine. | MIT OR Apache-2.0. The upstream project requires nightly Rust and LLVM sanitizer support; documented support is x86-64/AArch64 on Unix-like systems, not Windows. | Keep fuzzing separate from stable product builds. Retain deterministic regression seeds and run supported fuzz jobs in CI. Do not imply Windows fuzz coverage from Windows unit-test coverage. |
 | Undefined-behavior testing | Miri is available as a Rust nightly component. Rust sanitizers use unstable `-Zsanitizer` flags. | Miri is an interpreter and does not model most native FFI or OS APIs; sanitizer support varies by sanitizer and target. | Use as supplemental targeted checks for pure-Rust unsafe code and supported targets. Neither replaces native runtime tests, fuzzing, or review. |
-| Dependency policy and audit | Latest tagged releases: cargo-audit **0.23.0** (2026-11-10) and cargo-deny **0.22.2** (2026-11-27). The cargo-audit upstream `main` manifest currently says 0.24.0, but that is not a tagged release. | Both tools are MIT OR Apache-2.0. cargo-deny 0.22.2 requires Rust 1.95; treat these as development tools, not project runtime dependencies. Advisory results depend on fresh database data and accurate configuration. | Keep audit and license checks in CI using a toolchain suitable for the tools' MSRV. Review ignored advisories and allowed licenses explicitly; never convert a warning into an undocumented blanket allow. |
+| Dependency policy and audit | Latest verified cargo-audit tag in this review: **0.23.0** (2026-11-10); upstream `main` manifest says 0.24.0, which is not treated as a release. cargo-deny **0.22.2** is the latest release-list tag verified in this review; its upstream changelog records 0.22.3 dated 2026-12-03, but that entry is not treated as a verified release tag here. | Both tools are MIT OR Apache-2.0. cargo-deny 0.22.2 requires Rust 1.95; treat these as development tools, not project runtime dependencies. Advisory results depend on fresh database data and accurate configuration. | Keep audit and license checks in CI using a toolchain suitable for the tools' MSRV. Review ignored advisories and allowed licenses explicitly; never convert a warning into an undocumented blanket allow. |
 | SBOM | Syft **v1.57.2**, released 2026-11-16. | Apache-2.0; generates SBOMs across multiple package ecosystems and filesystem/archive targets. | Generate a release SBOM from the exact release inputs. Verify that the selected output format includes Rust/Cargo dependencies and retain the tool version and raw output. |
 | Release packaging | cargo-dist **0.34.0**, released 2026-11-02. | MIT OR Apache-2.0. Upstream provides release packaging for common Linux, macOS, and Windows targets; signing and runner coverage vary by target (the 0.34.0 release changes the Apple Silicon macOS runner). | Evaluate after the CLI is stable. Do not equate generated checksums or attestations with reproducible builds. Verify each artifact on its target OS. |
 | Artifact signing and verification | cosign **v3.1.6**, released 2026-11-25. | Apache-2.0. The release tightens verification around the expected cosign signature payload type and checks that locally read manifests match their claimed digest. | Evaluate keyless or managed-key signing with a documented identity and trust policy. Pin the verifier version and test verification from a clean machine before claiming signed releases. |
@@ -58,7 +58,9 @@ These advisories are not a substitute for auditing the exact crate binding, bund
 5. Profile planner overhead and the NARF candidate search before introducing SIMD, parallelism, or C++ FFI.
 6. Add desktop and browser builds only after stable API, bounded streaming, cancellation, and platform runtime tests.
 
-## Sources checked on 2026-11-30
+## Sources checked on 2026-12-10
+
+This refresh rechecked the Rust stable channel, LZ4/Zstandard/Brotli release state, Tauri, WASI release status, cargo-deny changelog/release listing, cargo-fuzz, Syft, and cosign. Entries not rechecked in this delta review retain their previous 2026-11-30 assessment date and must not be interpreted as newly verified.
 
 All links below point to official release announcements, upstream repositories, upstream documentation, or primary security advisories.
 
@@ -83,12 +85,15 @@ All links below point to official release announcements, upstream repositories, 
 - Brotli CVE-2026-111497 (NVD): https://nvd.nist.gov/vuln/detail/CVE-2026-111497
 
 ### WebAssembly and desktop
-- WASI v0.3.2 release: https://github.com/WebAssembly/WASI/releases/tag/v0.3.2
+- WASI releases (latest verified tag v0.3.2): https://github.com/WebAssembly/WASI/releases
+- WASI release train (v0.3.3 scheduled 2026-12-08): https://github.com/WebAssembly/WASI/blob/main/docs/Release.md
+- WASI Component Model feature adoption (cooperative threading adopted 2026-12-03): https://github.com/WebAssembly/WASI/blob/main/docs/ComponentModelFeatures.md
 - WASI Component Model roadmap: https://github.com/bytecodealliance/wasi.dev/blob/main/docs/roadmap.md
 - wasi-sdk-34 release: https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34
 - Wasmtime v51.0.0 release: https://github.com/bytecodealliance/wasmtime/releases/tag/v51.0.0
-- Tauri v2.12.7 release: https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.12.7
+- Tauri v2.13.0 release: https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.13.0
 - Tauri platform and architecture documentation: https://github.com/tauri-apps/tauri
+- Tauri ecosystem release index: https://v2.tauri.app/release/
 - Tauri license metadata: https://github.com/tauri-apps/tauri/blob/dev/LICENSE.spdx
 
 ### Testing and release tooling
@@ -98,7 +103,8 @@ All links below point to official release announcements, upstream repositories, 
 - Rust sanitizer status: https://doc.rust-lang.org/stable/unstable-book/compiler-flags/sanitizer.html
 - cargo-audit v0.23.0 release: https://github.com/rustsec/rustsec/releases/tag/cargo-audit/v0.23.0
 - cargo-audit license and usage: https://github.com/rustsec/rustsec
-- cargo-deny 0.22.2 release: https://github.com/EmbarkStudios/cargo-deny/releases/tag/0.22.2
+- cargo-deny release listing: https://github.com/EmbarkStudios/cargo-deny/releases
+- cargo-deny changelog (0.22.3 dated 2026-12-03): https://github.com/EmbarkStudios/cargo-deny/blob/main/CHANGELOG.md
 - cargo-deny license and policy features: https://github.com/EmbarkStudios/cargo-deny
 - Syft v1.57.2 release: https://github.com/anchore/syft/releases/tag/v1.57.2
 - Syft license and supported SBOM inputs: https://github.com/anchore/syft
