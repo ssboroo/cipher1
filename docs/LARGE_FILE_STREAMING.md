@@ -9,7 +9,7 @@ The first production candidate is a checksummed Zstandard stream. The Rust API l
 - compress_zstd(reader, writer, level, workers)
 - decompress_zstd(reader, writer, max_output_bytes)
 
-The crate enables LZ4, Zstandard, and Zstandard multithreaded compression by default. Set workers to zero for single-threaded operation or provide a worker count after measuring the target machine. Worker memory and throughput depend on the libzstd version, level, job size, CPU, and storage device.
+Zstandard streaming is an explicit opt-in feature; the default build remains on the existing LZ4 backend. Enable zstd-mt only after verifying the exact linked libzstd build is patched for current upstream security advisories. Set workers to zero for single-threaded operation or provide a worker count after measuring the target machine. Worker memory and throughput depend on the libzstd version, level, job size, CPU, and storage device.
 
 ## Memory and throughput model
 
@@ -18,6 +18,10 @@ The crate enables LZ4, Zstandard, and Zstandard multithreaded compression by def
 - Memory does not grow with the total file length. It can grow with the configured worker count and codec parameters.
 - Compression and decompression are streaming and sequential. The first implementation is not a seekable archive and does not support parallel random extraction.
 - Use buffered file handles and fast local NVMe storage for throughput testing. Do not assume CPU codec speed is the end-to-end file speed; disk, filesystem, antivirus scanning, and thermal limits matter.
+
+## Dependency security gate
+
+The repository currently declares the Rust zstd 0.13 binding. The upstream Zstandard 1.6.0 release fixes CVE-2026-124851; do not ship this optional streaming path for untrusted input until the actual linked libzstd is verified as 1.6.0 or a vendor build with the corresponding security fix. Rust crate version alone is not evidence of the bundled C library version. Keep Zstandard opt-in until this verification and dependency update are complete.
 
 ## Safety contract
 
