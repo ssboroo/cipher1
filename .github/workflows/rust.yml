@@ -118,30 +118,6 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo bench -p nexus-transform --bench narf_baseline | tee target/narf-baseline.csv
 
-      - name: Download Canterbury public corpus
-        if: runner.os == 'Linux'
-        run: |
-          mkdir -p target/canterbury
-          curl --fail --location --retry 3 https://corpus.canterbury.ac.nz/resources/cantrbry.zip -o target/cantrbry.zip
-          unzip -q target/cantrbry.zip -d target/canterbury
-
-      - name: Create verified Canterbury corpus manifest
-        if: runner.os == 'Linux'
-        run: |
-          python tools/narf-corpus-bench/scripts/create_manifest.py \
-            --corpus-dir target/canterbury --output target/canterbury.tsv
-
-      - name: Benchmark Canterbury against NARF, LZ4 and Zstandard
-        if: runner.os == 'Linux'
-        run: |
-          cargo run --release -p narf-corpus-bench --features host-benchmark -- \
-            --corpus-id canterbury-1997 \
-            --corpus-dir target/canterbury \
-            --manifest target/canterbury.tsv \
-            --output-csv target/canterbury-benchmark.csv \
-            --metadata-out target/canterbury-benchmark-metadata.txt \
-            --warmups 5 --samples 30
-
       - name: Archive benchmark CSV
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
@@ -150,7 +126,4 @@ jobs:
           path: |
             target/narf-baseline.csv
             target/narf-baseline-metadata.txt
-            target/canterbury-benchmark.csv
-            target/canterbury-benchmark-metadata.txt
-            target/canterbury.tsv
           if-no-files-found: error
