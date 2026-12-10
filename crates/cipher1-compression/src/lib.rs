@@ -538,3 +538,7 @@ mod tests {
         assert_eq!(engine.decompress(&block, 3).unwrap(), b"abc");
     }
 }
+
+/// Bounded-memory streaming APIs for large files.
+#[cfg(feature = "zstd")]
+pub mod streaming;
