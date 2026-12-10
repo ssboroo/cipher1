@@ -132,12 +132,15 @@ mod tests {
         let (compressed, encoded_stats) =
             compress_zstd(Cursor::new(original.clone()), Vec::new(), 1, 0).unwrap();
         assert_eq!(encoded_stats.input_bytes, original.len() as u64);
+        assert!(encoded_stats.output_bytes > 0);
         assert!(!compressed.is_empty());
 
+        let compressed_len = compressed.len() as u64;
         let (decoded, decoded_stats) =
             decompress_zstd(Cursor::new(compressed), Vec::new(), original.len() as u64).unwrap();
         assert_eq!(decoded, original);
         assert_eq!(decoded_stats.output_bytes, decoded.len() as u64);
+        assert_eq!(decoded_stats.input_bytes, compressed_len);
     }
 
     #[test]
