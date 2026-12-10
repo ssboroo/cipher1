@@ -7,7 +7,7 @@ license.workspace = true
 description = "Measured adaptive lossless compression engine for CIPHER-1"
 
 [features]
-default = ["lz4"]
+default = ["lz4", "zstd", "zstd-mt"]
 lz4 = ["dep:lz4_flex"]
 zstd = ["dep:zstd"]
 zstd-mt = ["zstd", "zstd/zstdmt"]
