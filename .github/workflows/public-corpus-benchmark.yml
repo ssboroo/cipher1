@@ -56,7 +56,7 @@ jobs:
           [[ "$ARCHIVE_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]
           [[ "$ARCHIVE_URL" == https://* ]]
           [[ "$SOURCE_URL" == https://* ]]
-          test -n "$CORPUS_ID"
+          [[ "$CORPUS_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]
           test -n "$LICENSE_EVIDENCE"
 
       - name: Download and verify corpus archive
