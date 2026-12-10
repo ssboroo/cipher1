@@ -15,6 +15,36 @@ pub struct StreamStats {
     pub output_bytes: u64,
 }
 
+struct CountingWriter<W> {
+    inner: W,
+    bytes: u64,
+}
+
+impl<W: Write> Write for CountingWriter<W> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let written = self.inner.write(bytes)?;
+        self.bytes = self.bytes.saturating_add(written as u64);
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+struct CountingReader<R> {
+    inner: R,
+    bytes: u64,
+}
+
+impl<R: Read> Read for CountingReader<R> {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        let read = self.inner.read(bytes)?;
+        self.bytes = self.bytes.saturating_add(read as u64);
+        Ok(read)
+    }
+}
+
 /// Compress an arbitrarily long stream as one checksummed Zstandard frame.
 ///
 /// workers=0 selects single-threaded mode. Nonzero workers require the
@@ -26,7 +56,8 @@ pub fn compress_zstd<R: Read, W: Write>(
     level: i32,
     workers: u32,
 ) -> io::Result<(W, StreamStats)> {
-    let mut encoder = zstd::stream::write::Encoder::new(output, level)?;
+    let counted_output = CountingWriter { inner: output, bytes: 0 };
+    let mut encoder = zstd::stream::write::Encoder::new(counted_output, level)?;
     encoder.include_checksum(true)?;
     #[cfg(feature = "zstd-mt")]
     if workers > 0 {
@@ -51,7 +82,8 @@ pub fn compress_zstd<R: Read, W: Write>(
         input_bytes = input_bytes.saturating_add(count as u64);
     }
     let output = encoder.finish()?;
-    Ok((output, StreamStats { input_bytes, output_bytes: 0 }))
+    let stats = StreamStats { input_bytes, output_bytes: output.bytes };
+    Ok((output.inner, stats))
 }
 
 /// Decompress without buffering the decoded file in memory.
@@ -64,26 +96,29 @@ pub fn decompress_zstd<R: Read, W: Write>(
     mut output: W,
     max_output_bytes: u64,
 ) -> io::Result<(W, StreamStats)> {
-    let mut decoder = zstd::stream::read::Decoder::new(input)?;
+    let mut counted_input = CountingReader { inner: input, bytes: 0 };
     let mut buffer = vec![0_u8; STREAM_BUFFER_BYTES];
     let mut output_bytes = 0_u64;
-    loop {
-        let count = decoder.read(&mut buffer)?;
-        if count == 0 {
-            break;
+    {
+        let mut decoder = zstd::stream::read::Decoder::new(&mut counted_input)?;
+        loop {
+            let count = decoder.read(&mut buffer)?;
+            if count == 0 {
+                break;
+            }
+            let next = output_bytes.saturating_add(count as u64);
+            if next > max_output_bytes {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "decompressed output exceeds configured byte limit",
+                ));
+            }
+            output.write_all(&buffer[..count])?;
+            output_bytes = next;
         }
-        let next = output_bytes.saturating_add(count as u64);
-        if next > max_output_bytes {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "decompressed output exceeds configured byte limit",
-            ));
-        }
-        output.write_all(&buffer[..count])?;
-        output_bytes = next;
     }
     output.flush()?;
-    Ok((output, StreamStats { input_bytes: 0, output_bytes }))
+    Ok((output, StreamStats { input_bytes: counted_input.bytes, output_bytes }))
 }
 
 #[cfg(all(test, feature = "zstd"))]
