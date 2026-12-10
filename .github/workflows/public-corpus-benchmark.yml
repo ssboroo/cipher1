@@ -1,0 +1,156 @@
+name: Public Corpus Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      corpus_id:
+        description: Stable identifier for this corpus release
+        required: true
+        type: string
+      archive_url:
+        description: HTTPS URL for the corpus ZIP archive
+        required: true
+        type: string
+      archive_sha256:
+        description: SHA-256 of the exact ZIP archive (64 hexadecimal characters)
+        required: true
+        type: string
+      source_url:
+        description: Public source page documenting the corpus and version
+        required: true
+        type: string
+      license_evidence:
+        description: URL or exact reference to the corpus license/permission evidence
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-corpus-benchmark-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Validate benchmark inputs
+        env:
+          CORPUS_ID: ${{ inputs.corpus_id }}
+          ARCHIVE_URL: ${{ inputs.archive_url }}
+          ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
+          SOURCE_URL: ${{ inputs.source_url }}
+          LICENSE_EVIDENCE: ${{ inputs.license_evidence }}
+        run: |
+          set -euo pipefail
+          [[ "$ARCHIVE_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]
+          [[ "$ARCHIVE_URL" == https://* ]]
+          [[ "$SOURCE_URL" == https://* ]]
+          test -n "$CORPUS_ID"
+          test -n "$LICENSE_EVIDENCE"
+
+      - name: Download and verify corpus archive
+        env:
+          ARCHIVE_URL: ${{ inputs.archive_url }}
+          ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p target/corpus-archive target/corpus
+          curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \
+            --max-time 600 "$ARCHIVE_URL" -o target/corpus-archive/corpus.zip
+          printf '%s  %s\n' "$ARCHIVE_SHA256" target/corpus-archive/corpus.zip | sha256sum --check -
+
+      - name: Safely extract corpus archive
+        run: |
+          python - <<'PY'
+          import pathlib
+          import shutil
+          import stat
+          import zipfile
+
+          archive = pathlib.Path("target/corpus-archive/corpus.zip")
+          root = pathlib.Path("target/corpus").resolve()
+          max_files = 100_000
+          max_uncompressed = 2 * 1024 * 1024 * 1024
+
+          with zipfile.ZipFile(archive) as zf:
+              members = zf.infolist()
+              if len(members) > max_files:
+                  raise SystemExit("Corpus archive contains too many entries")
+              total = sum(item.file_size for item in members)
+              if total > max_uncompressed:
+                  raise SystemExit("Corpus archive exceeds the 2 GiB extraction limit")
+              for item in members:
+                  name = item.filename
+                  rel = pathlib.PurePosixPath(name)
+                  mode = (item.external_attr >> 16) & 0o170000
+                  if not name or rel.is_absolute() or ".." in rel.parts or "\\" in name:
+                      raise SystemExit(f"Unsafe archive path: {name!r}")
+                  if mode == stat.S_IFLNK:
+                      raise SystemExit(f"Symlinks are not allowed in corpus archives: {name!r}")
+                  dest = (root / pathlib.Path(*rel.parts)).resolve()
+                  if root not in dest.parents and dest != root:
+                      raise SystemExit(f"Archive path escapes extraction root: {name!r}")
+                  if item.is_dir():
+                      dest.mkdir(parents=True, exist_ok=True)
+                      continue
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  with zf.open(item) as src, dest.open("xb") as dst:
+                      shutil.copyfileobj(src, dst, length=1024 * 1024)
+          PY
+
+      - name: Create SHA-256 manifest
+        run: |
+          python tools/narf-corpus-bench/scripts/create_manifest.py \
+            --corpus-dir target/corpus --output target/corpus.tsv
+
+      - name: Run complete-representation benchmark
+        env:
+          CORPUS_ID: ${{ inputs.corpus_id }}
+        run: |
+          cargo run --release -p narf-corpus-bench --features host-benchmark -- \
+            --corpus-id "$CORPUS_ID" \
+            --corpus-dir target/corpus \
+            --manifest target/corpus.tsv \
+            --output-csv target/corpus-benchmark.csv \
+            --metadata-out target/corpus-benchmark-metadata.txt \
+            --warmups 5 --samples 30
+
+      - name: Record corpus provenance
+        env:
+          CORPUS_ID: ${{ inputs.corpus_id }}
+          ARCHIVE_URL: ${{ inputs.archive_url }}
+          ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
+          SOURCE_URL: ${{ inputs.source_url }}
+          LICENSE_EVIDENCE: ${{ inputs.license_evidence }}
+        run: |
+          {
+            echo "corpus_id=$CORPUS_ID"
+            echo "archive_url=$ARCHIVE_URL"
+            echo "archive_sha256=$ARCHIVE_SHA256"
+            echo "source_url=$SOURCE_URL"
+            echo "license_evidence=$LICENSE_EVIDENCE"
+            echo "retrieved_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "commit=$GITHUB_SHA"
+          } > target/corpus-provenance.txt
+
+      - name: Archive raw results and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-corpus-benchmark-${{ inputs.corpus_id }}-${{ github.sha }}
+          path: |
+            target/corpus-benchmark.csv
+            target/corpus-benchmark-metadata.txt
+            target/corpus-provenance.txt
+            target/corpus.tsv
+          if-no-files-found: error
