@@ -1,6 +1,6 @@
 # CIPHER-1 Technology Radar
 
-**Assessment date:** 2026-12-12  
+**Assessment date:** 2026-12-13  
 **Repository baseline:** `main` at `1d4fc5a3a69df280607599d4c3ac23d41759869a` (rechecked 2026-12-12)  
 **Product direction:** one MIT OR Apache-2.0 open-source engine for developers and everyday users  
 **Priority:** correctness, safe usability, measured end-to-end performance, portability
@@ -117,3 +117,19 @@ All links below point to official release announcements, upstream repositories, 
 ## Recheck trigger
 
 Re-run this review before changing codec, SIMD, runtime, desktop, fuzzing, or release dependencies; after a relevant security advisory; and at least once per monthly roadmap review. Store exact dependency versions in Cargo.lock and release metadata rather than relying on moving `latest` labels.
+
+
+## Delta verification — 2026-12-13
+
+The following official upstream pages were rechecked for this delta. No runtime dependency or version pin is changed by this review.
+
+- **Rust:** the official release index still lists Rust 1.100.1 (2026-11-27) as the newest stable announcement; no later stable release is listed. Keep workspace MSRV 1.85 unchanged and test current stable separately. Source: https://blog.rust-lang.org/releases/
+- **LZ4:** the upstream release listing still identifies v1.10.0 as latest. Do not infer an unlisted v1.11.x tag or security fix. Source: https://github.com/lz4/lz4/releases
+- **Zstandard:** upstream v1.6.0 remains the latest visible release; it fixes CVE-2026-124851, including malformed streaming-decompression exposure of uninitialized memory. Confirm the exact linked native library, not just the Rust crate version. Source: https://github.com/meta/zstd/releases
+- **Brotli:** the upstream release listing did not provide evidence of a release newer than the already-recorded v1.2.1 in this review. Retain the existing fixed-version/security gate; do not infer the binding's bundled C source version. Source: https://github.com/google/brotli/releases
+- **WASI:** the schedule lists v0.3.3 for 2026-12-08, but the official releases page still did not show a v0.3.3 tag at this check. A scheduled date is not a published release. Source: https://github.com/WebAssembly/WASI/releases and https://github.com/WebAssembly/WASI/blob/main/docs/Release.md
+- **Tauri:** the official ecosystem release page continues to show Tauri 2.13.0 dated 2026-11-28. The MSRV/platform isolation caveat above remains in force. Source: https://tauri.app/release/
+- **cargo-fuzz:** upstream still lists 0.13.2 as latest. Nightly and supported Unix host constraints remain; do not imply Windows fuzz execution. Source: https://github.com/rust-fuzz/cargo-fuzz/releases
+- **cargo-deny:** upstream changelog contains a 0.22.3 entry dated 2026-12-03, while the releases listing did not independently establish a corresponding tag in this check. Keep the distinction between changelog entries and verified releases. Source: https://github.com/EmbarkStudios/cargo-deny/blob/main/CHANGELOG.md
+
+**Decision:** no codec, SIMD, WASM, desktop, or supply-chain tool adoption is justified solely by this delta. Keep scalar fallback, stable Rust, exact dependency provenance, and measured end-to-end benchmarking as the gates for future integration.
