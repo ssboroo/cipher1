@@ -66,8 +66,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p target/corpus-archive target/corpus
-          curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \
-            --max-time 600 "$ARCHIVE_URL" -o target/corpus-archive/corpus.zip
+          curl --fail --location --proto '=https' --tlsv1.2 \
+            --max-time 600 --max-filesize 2147483648 --output target/corpus-archive/corpus.zip -- "$ARCHIVE_URL"
           printf '%s  %s\n' "$ARCHIVE_SHA256" target/corpus-archive/corpus.zip | sha256sum --check -
 
       - name: Safely extract corpus archive
