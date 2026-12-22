@@ -6,7 +6,7 @@ permissions:
   contents: read
 env:
   SOURCE: e2470b11a56cbe56136d036e16eb4493c54b3b78
-  FILE: CIPHER-1-0.1.0-Windows-x64-Desktop-Plus-Setup.exe
+  FILE: CIPHER-1-0.1.0-Windows-x64-Desktop-International-Setup.exe
 jobs:
   build:
     runs-on: windows-2022
@@ -55,7 +55,16 @@ jobs:
       - name: Test installed application and removal
         run: |
           $dir = "$env:RUNNER_TEMP\CIPHER-1 Test"
-          $setup = Start-Process "dist\$env:FILE" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dir`"" -Wait -PassThru
+          foreach ($lang in @('mn','en','ru','zh','ja','ko')) {
+            $setup = Start-Process "dist\$env:FILE" -ArgumentList "/LANG=$lang /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$env:RUNNER_TEMP\LangTest" -Wait -PassThru
+            $idx = @('mn','en','ru','zh','ja','ko').IndexOf($lang)
+            if ($setup.ExitCode -or (Get-ItemPropertyValue 'HKCU:\Software\Cipher1Desktop' -Name Language) -ne "$idx") { throw "Language failed $lang" }
+            Write-Host "Language verified $lang"
+          }
+          $remove = Start-Process "$env:RUNNER_TEMP\LangTest\unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
+          if ($remove.ExitCode) { throw 'Language cleanup failed' }
+          $env:CIPHER_TEST_LANGUAGE='0'
+          $setup = Start-Process "dist\$env:FILE" -ArgumentList "/LANG=mn /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dir`"" -Wait -PassThru
           if ($setup.ExitCode) { throw 'Install failed' }
           $exe = "$dir\cipher1.exe"
           & $exe --version

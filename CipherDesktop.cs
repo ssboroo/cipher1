@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 
 class Desktop : Form {
     bool mp4;
-    static string pref=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Cipher1Language.txt");
+    const string pref=@"HKEY_CURRENT_USER\Software\Cipher1Desktop";
     static int lang=0;
     static string[][] words=new string[][]{"CIPHER-1  •  Файл шахах, задлах|Үйлдэл|Задлах дээд хэмжээ|Шахах|Задлах|Файл эсвэл хавтсаа энд чирж оруулна уу|Файл сонгох|Хавтас сонгох|Хадгалах зам|Өөрчлөх…|Эх файлыг хэвээр хадгална.|Хавтсыг нээх|Нэг файл эсвэл хавтас сонгоно уу.|Хавтас   •   ZIP|ZIP архив|Zstandard архив|Файл|ZIP задлах|Zstandard задлах|Хавтас шахах  •  ZIP|Файл шахах  •  ZST|Эх файлаа сонгоно уу.|Энэ нэртэй файл байна. Өөр нэр сонгоно уу.|Задалж байна…|Шахаж байна…|Задлах дээд хэмжээг нэмээд дахин оролдоно уу.|Файлын формат, бүрэн бүтэн байдал болон хадгалах замыг шалгана уу.|Хадгаллаа   •   |ZIP архив гэмтсэн, хэт том эсвэл зөвшөөрөгдөөгүй замтай байна.| зүйл   •   |MP4 алдагдалгүй шахах|Хэмжээ багассангүй. Архив хадгалаагүй.|Хоёр түвшнээр шахаж, байт бүрийг шалгаж байна…|Чанар алдахгүй. Тоглуулахын өмнө задална.".Split('|'),
 "CIPHER-1 Desktop|Action|Extraction limit|Compress|Extract|Drop a file or folder here|Choose file|Choose folder|Destination|Change…|Your original is preserved.|Show in folder|Select one file or folder.|Folder   •   ZIP|ZIP archive|Zstandard archive|File|Extract ZIP|Extract Zstandard|Compress folder   •   ZIP|Compress file   •   ZST|Select a source.|Destination exists. Choose another name.|Extracting…|Compressing…|Raise the extraction limit and try again.|Check the format, data integrity and output path.|Saved   •   |ZIP is damaged, too large or contains an unsafe path.| items   •   |Lossless MP4 archive|Already compressed. No smaller archive was saved.|Comparing two compression levels and verifying every byte…|Lossless archive. Extract before playback.".Split('|'),
@@ -55,7 +55,7 @@ class Desktop : Form {
         language.SelectedIndexChanged+=delegate{
             if(busy)return;
             try{
-                File.WriteAllText(pref,language.SelectedIndex.ToString());
+                Microsoft.Win32.Registry.SetValue(pref,"Language",language.SelectedIndex.ToString());
                 Application.Restart();
             }catch(Exception ex){status.Text=ex.Message;}
         };
@@ -100,6 +100,7 @@ class Desktop : Form {
         run.Click+=async delegate{await Execute();};
         Shown+=delegate{
             if(test){Environment.ExitCode=1;
+                if(Environment.GetEnvironmentVariable("CIPHER_TEST_LANGUAGE")!=null && Environment.GetEnvironmentVariable("CIPHER_TEST_LANGUAGE")!=lang.ToString()){Close();return;}
                 for(int k=0;k<6;k++)if(words[k].Length!=34){Close();return;} Pick(args[2],args[1]);if(IsDisposed)return;dest.Text=args[3];run.PerformClick();}
             else if(a.Length==2) Pick(a[1],a[0]);
             else if(a.Length==1) Pick(a[0],null);
@@ -263,7 +264,7 @@ class Desktop : Form {
         return size.ToString("0.##")+" "+new[]{"B","KiB","MiB","GiB","TiB"}[i];
     }
     [STAThread] static void Main(string[] args){
-        try{int selected;if(int.TryParse(File.ReadAllText(pref),out selected)&&selected>=0&&selected<6)lang=selected;}catch{}
+        try{int selected;if(int.TryParse(Convert.ToString(Microsoft.Win32.Registry.GetValue(pref,"Language","0")),out selected)&&selected>=0&&selected<6)lang=selected;}catch{}
         Application.EnableVisualStyles(); Application.Run(new Desktop(args));
     }
 }
