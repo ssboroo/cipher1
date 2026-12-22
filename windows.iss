@@ -10,7 +10,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=dist
-OutputBaseFilename=CIPHER-1-0.1.0-Windows-x64-Desktop-Setup
+OutputBaseFilename=CIPHER-1-0.1.0-Windows-x64-Desktop-Folders-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -37,6 +37,10 @@ Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.zst\shell\Cipher1E
 Root: HKCU; Subkey: "Software\Classes\Cipher1.Zstd"; ValueType: string; ValueData: "CIPHER-1 Zstandard"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\Cipher1.Zstd\shell\open\command"; ValueType: string; ValueData: """{app}\CipherDesktop.exe"" --extract ""%1"""
 Root: HKCU; Subkey: "Software\Classes\.zst\OpenWithProgids"; ValueType: string; ValueName: "Cipher1.Zstd"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\Cipher1Folder"; ValueType: string; ValueData: "CIPHER-1 - ZIP шахах"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\Cipher1Folder\command"; ValueType: string; ValueData: """{app}\CipherDesktop.exe"" --compress ""%1"""
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.zip\shell\Cipher1Unzip"; ValueType: string; ValueData: "CIPHER-1 - ZIP задлах"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.zip\shell\Cipher1Unzip\command"; ValueType: string; ValueData: """{app}\CipherDesktop.exe"" --extract ""%1"""
 [Code]
 procedure CurStepChanged(CurStep: TSetupStep);
 var Current: String;

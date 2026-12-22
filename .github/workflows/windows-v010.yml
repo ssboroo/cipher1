@@ -1,12 +1,12 @@
 name: Windows Desktop v0.1.0 installer
 on:
   push:
-    branches: ['packaging/desktop-v010']
+    branches: ['packaging/folders-v010']
 permissions:
   contents: read
 env:
   SOURCE: e2470b11a56cbe56136d036e16eb4493c54b3b78
-  FILE: CIPHER-1-0.1.0-Windows-x64-Desktop-Setup.exe
+  FILE: CIPHER-1-0.1.0-Windows-x64-Desktop-Folders-Setup.exe
 jobs:
   build:
     runs-on: windows-2022
@@ -33,10 +33,18 @@ jobs:
             Get-ChildItem -LiteralPath (Split-Path $p.manifest_path) -File | Where-Object Name -Match '^(LICENSE|COPYING|NOTICE)' | ForEach-Object { Get-Content -LiteralPath $_.FullName >> THIRD-PARTY.txt }
             if ($p.name -eq 'zstd-sys') { Get-ChildItem (Split-Path $p.manifest_path) -Recurse -Filter LICENSE | ForEach-Object { Get-Content -LiteralPath $_.FullName >> THIRD-PARTY.txt } }
           }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
       - name: Compile Windows setup
         run: |
-          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /codepage:65001 /out:CipherDesktop.exe CipherDesktop.cs
-          if ($LASTEXITCODE) { throw 'GUI compilation failed' }
+          mkdir ui
+          Copy-Item CipherDesktop.cs ui
+          '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0-windows</TargetFramework><OutputType>WinExe</OutputType><UseWindowsForms>true</UseWindowsForms><PublishSingleFile>true</PublishSingleFile><IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract><EnableCompressionInSingleFile>true</EnableCompressionInSingleFile><Version>0.1.0</Version></PropertyGroup></Project>' | Set-Content ui/CipherDesktop.csproj
+          dotnet publish ui/CipherDesktop.csproj -c Release -r win-x64 --self-contained true -o app
+          if ($LASTEXITCODE) { throw 'UI build failed' }
+          Copy-Item app/CipherDesktop.exe .
+          Get-ChildItem "$env:ProgramFiles\dotnet\shared\Microsoft.WindowsDesktop.App\10.*\*.txt" | ForEach-Object { Get-Content $_.FullName >> THIRD-PARTY.txt }
           $iss = Get-Content windows.iss -Raw
           Set-Content windows.iss -Value $iss -Encoding utf8BOM
           $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -68,6 +76,33 @@ jobs:
           }
           Write-Host 'GUI round trip and Explorer commands verified'
           Remove-Item -LiteralPath $src,"$src.zst","$src.out"
+          function Run-DesktopTest($a,$b,$ok) {
+            $p = Start-Process $gui -ArgumentList ('--ui-test --auto "'+$a+'" "'+$b+'"') -PassThru
+            if (!$p.WaitForExit(60000) -or (($p.ExitCode -eq 0) -ne $ok)) { throw "Unexpected GUI result $a $($p.ExitCode)" }
+          }
+          $root = "$env:RUNNER_TEMP\Багц жишээ"
+          New-Item -Type Directory -Path "$root\дэд","$root\хоосон" -Force
+          Copy-Item README.md "$root\дэд\эх.md"
+          Run-DesktopTest $root "$root.zip" $true
+          Move-Item "$root.zip" "$root.bin"
+          Run-DesktopTest "$root.bin" "$root.restored" $true
+          if (!(Test-Path "$root.restored\хоосон") -or (Get-FileHash README.md).Hash -ne (Get-FileHash "$root.restored\дэд\эх.md").Hash) { throw 'Folder mismatch' }
+          Run-DesktopTest "$root.bin" "$root.restored" $false
+          Run-DesktopTest $root "$root\inside.zip" $false
+          Copy-Item test.zst "$root.data"
+          Run-DesktopTest "$root.data" "$root.txt" $true
+          if ((Get-FileHash README.md).Hash -ne (Get-FileHash "$root.txt").Hash) { throw 'Detection failed' }
+          $bad = [IO.Compression.ZipFile]::Open("$root.bad",[IO.Compression.ZipArchiveMode]::Create)
+          $bad.CreateEntry('../escape.txt') | Out-Null
+          $bad.Dispose()
+          Run-DesktopTest "$root.bad" "$root.blocked" $false
+          [IO.File]::WriteAllBytes("$root.broken",[byte[]](80,75,3,4,0))
+          Run-DesktopTest "$root.broken" "$root.invalid" $false
+          if ((Test-Path "$root.blocked") -or (Test-Path "$root.invalid")) { throw 'Partial output' }
+          foreach ($key in @('Directory\shell\Cipher1Folder','SystemFileAssociations\.zip\shell\Cipher1Unzip')) {
+            if (!(Test-Path -LiteralPath "HKCU:\Software\Classes\$key\command")) { throw 'No folder menu' }
+          }
+          Write-Host 'Verified folder round trip, auto detection, output protection, traversal rejection, malformed ZIP and menu keys'
           $un = Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
           if ($un.ExitCode -or (Test-Path $exe)) { throw 'Uninstall failed' }
           if ((Test-Path $gui) -or (Test-Path -LiteralPath 'HKCU:\Software\Classes\*\shell\Cipher1Compress')) { throw 'Desktop cleanup failed' }
