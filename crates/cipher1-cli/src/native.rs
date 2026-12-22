@@ -3,10 +3,22 @@ use std::io::{self, Read, Write};
 use cipher1_core::{encode, decode_with_limits, DecodeLimits};
 
 const BLOCK: usize = 1024 * 1024;
-const MAGIC: &[u8; 8] = b"C1BL\x01\0\0\0";
+const MAGIC: &[u8; 8] = b"C1BL\x02\0\0\0";
 fn invalid() -> io::Error { io::Error::new(io::ErrorKind::InvalidData, "invalid C1 block stream") }
+// Chain verified frame digests in order; the footer detects missing or reordered
+// complete blocks. This is unkeyed integrity, not sender authentication.
+fn chain(previous: &[u8; 32], frame: &[u8]) -> [u8; 32] {
+    let mut input = [0u8; 64];
+    input[..32].copy_from_slice(previous);
+    input[32..].copy_from_slice(&frame[16..48]);
+    let encoded = encode(&input);
+    let mut next = [0u8; 32];
+    next.copy_from_slice(&encoded[16..48]);
+    next
+}
 pub fn compress(mut src: impl Read, mut dst: impl Write) -> io::Result<()> {
     dst.write_all(MAGIC)?;
+    let mut digest = [0u8; 32];
     let mut buf = vec![0; BLOCK];
     loop {
         let mut n = 0;
@@ -34,23 +46,30 @@ pub fn compress(mut src: impl Read, mut dst: impl Write) -> io::Result<()> {
         let frame = encode(&data);
         dst.write_all(&(frame.len() as u32).to_le_bytes())?;
         dst.write_all(&frame)?;
+        digest = chain(&digest, &frame);
     }
-    dst.write_all(&0u32.to_le_bytes())
+    dst.write_all(&0u32.to_le_bytes())?;
+    dst.write_all(&digest)
 }
 pub fn decompress(mut src: impl Read, mut dst: impl Write, limit: u64) -> io::Result<()> {
     let mut magic = [0;8]; src.read_exact(&mut magic)?;
     if &magic != MAGIC { return Err(invalid()); }
     let mut total = 0u64;
+    let mut digest = [0u8; 32];
     loop {
         let mut size = [0;4]; src.read_exact(&mut size)?;
         let size = u32::from_le_bytes(size) as usize;
         if size == 0 {
+            let mut footer = [0u8; 32];
+            src.read_exact(&mut footer)?;
+            if footer != digest { return Err(invalid()); }
             if src.read(&mut [0])? != 0 { return Err(invalid()); }
             return Ok(());
         }
         if !(53..=BLOCK+53).contains(&size) { return Err(invalid()); }
         let mut frame = vec![0;size]; src.read_exact(&mut frame)?;
         let decoded = decode_with_limits(&frame, DecodeLimits { max_payload_len: BLOCK+5 }).map_err(|_| invalid())?;
+        digest = chain(&digest, &frame);
         let data = decoded.payload;
         if data.len() < 5 { return Err(invalid()); }
         let n = u32::from_le_bytes(data[..4].try_into().map_err(|_| invalid())?) as usize;
@@ -76,6 +95,23 @@ pub fn decompress(mut src: impl Read, mut dst: impl Write, limit: u64) -> io::Re
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rejects_removed_and_reordered_blocks() {
+        let mut data = vec![42; BLOCK];
+        data.extend_from_slice(&[7; 17]);
+        let mut packed = Vec::new();
+        compress(&data[..], &mut packed).unwrap();
+        let first = 12 + u32::from_le_bytes(packed[8..12].try_into().unwrap()) as usize;
+        let second = first + 4 + u32::from_le_bytes(packed[first..first+4].try_into().unwrap()) as usize;
+        let mut removed = packed[..8].to_vec();
+        removed.extend_from_slice(&packed[first..]);
+        assert!(decompress(&removed[..], io::sink(), u64::MAX).is_err());
+        let mut swapped = packed[..8].to_vec();
+        swapped.extend_from_slice(&packed[first..second]);
+        swapped.extend_from_slice(&packed[8..first]);
+        swapped.extend_from_slice(&packed[second..]);
+        assert!(decompress(&swapped[..], io::sink(), u64::MAX).is_err());
+    }
     #[test]
     fn roundtrip_and_limits() {
         for data in [vec![], vec![42; BLOCK+17], (0..BLOCK).map(|i| (i%251) as u8).collect()] {
