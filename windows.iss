@@ -10,13 +10,14 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=dist
-OutputBaseFilename=CIPHER-1-0.1.0-Windows-x64-Desktop-Folders-Setup
+OutputBaseFilename=CIPHER-1-0.1.0-Windows-x64-Desktop-Plus-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\cipher1.exe
 ChangesAssociations=yes
 [Files]
+Source: "target\release\examples\best.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "CipherDesktop.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "target\release\cipher1.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE*"; DestDir: "{app}"

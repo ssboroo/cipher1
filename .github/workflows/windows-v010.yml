@@ -6,7 +6,7 @@ permissions:
   contents: read
 env:
   SOURCE: e2470b11a56cbe56136d036e16eb4493c54b3b78
-  FILE: CIPHER-1-0.1.0-Windows-x64-Desktop-Folders-Setup.exe
+  FILE: CIPHER-1-0.1.0-Windows-x64-Desktop-Plus-Setup.exe
 jobs:
   build:
     runs-on: windows-2022
@@ -17,7 +17,7 @@ jobs:
           fetch-depth: 0
       - name: Verify release inputs
         run: |
-          git diff --exit-code $env:SOURCE HEAD -- . ':!windows.iss' ':!CipherDesktop.cs' ':!.github/workflows/windows-v010.yml'
+          git diff --exit-code $env:SOURCE HEAD -- . ':!windows.iss' ':!crates/cipher1-compression/examples/best.rs' ':!CipherDesktop.cs' ':!.github/workflows/windows-v010.yml'
           if ($LASTEXITCODE) { throw 'Source differs from tag' }
       - name: Build and test streaming CLI
         run: |
@@ -25,6 +25,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Tests failed' }
           cargo build --locked --release -p cipher1-cli --features streaming-zstd
           if ($LASTEXITCODE) { throw 'Build failed' }
+          cargo build --locked --release -p cipher1-compression --features zstd --example best
+          if ($LASTEXITCODE) { throw 'Lossless helper build failed' }
           $meta = cargo metadata --format-version 1 --locked --filter-platform x86_64-pc-windows-msvc --features cipher1-cli/streaming-zstd | ConvertFrom-Json
           if ($LASTEXITCODE) { throw 'Metadata failed' }
           foreach ($p in $meta.packages) {
@@ -103,6 +105,22 @@ jobs:
             if (!(Test-Path -LiteralPath "HKCU:\Software\Classes\$key\command")) { throw 'No folder menu' }
           }
           Write-Host 'Verified folder round trip, auto detection, output protection, traversal rejection, malformed ZIP and menu keys'
+          python -m pip install --disable-pip-version-check imageio-ffmpeg==0.6.0
+          $ff = python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
+          $movie = "$root.mp4"
+          & $ff -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 -t 6 -c:v libx264 -crf 22 -pix_fmt yuv420p $movie
+          if ($LASTEXITCODE) { throw 'Fixture failed' }
+          Run-DesktopTest $movie "$movie.zst" $true
+          Run-DesktopTest "$movie.zst" "$movie.copy" $true
+          if ((Get-FileHash $movie).Hash -ne (Get-FileHash "$movie.copy").Hash) { throw 'Video mismatch' }
+          python -c "import pathlib,sys,gzip,lzma; p=pathlib.Path(sys.argv[1]); d=p.read_bytes(); n=pathlib.Path(str(p)+'.zst').stat().st_size; print('MP4_RAW_GZIP9_XZ6_CIPHER',len(d),len(gzip.compress(d,9)),len(lzma.compress(d,preset=6)),n); assert n<len(d)" $movie
+          if ($LASTEXITCODE) { throw 'Measurement failed' }
+          $random = [byte[]]::new(250000)
+          [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($random)
+          [IO.File]::WriteAllBytes("$root.noise",$random)
+          & "$dir\best.exe" "$root.noise" "$root.noise.zst"
+          if ($LASTEXITCODE -eq 0 -or (Test-Path "$root.noise.zst")) { throw 'Larger output published' }
+          $global:LASTEXITCODE = 0
           $un = Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
           if ($un.ExitCode -or (Test-Path $exe)) { throw 'Uninstall failed' }
           if ((Test-Path $gui) -or (Test-Path -LiteralPath 'HKCU:\Software\Classes\*\shell\Cipher1Compress')) { throw 'Desktop cleanup failed' }
