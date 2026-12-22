@@ -1,3 +1,4 @@
+mod native;
 use cipher1_core::{decode_with_limits, encode, DecodeLimits};
 #[cfg(feature = "streaming-zstd")]
 use cipher1_compression::streaming::{compress_zstd, decompress_zstd, linked_zstd_version, StreamStats};
@@ -17,6 +18,8 @@ static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 fn usage() -> &'static str {
     "Usage:
   cipher1 --version
+  cipher1 native-compress <input> <output.c1>
+  cipher1 native-decompress <input.c1> <output> [--max-output-bytes <n>]
   cipher1 inspect <file> [--max-output-bytes <n>]
   cipher1 encode <input> <output>
   cipher1 decode <input> <output> [--max-output-bytes <n>]
@@ -39,6 +42,17 @@ fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
             println!("cipher1 {}", env!("CARGO_PKG_VERSION"));
             #[cfg(feature = "streaming-zstd")]
             println!("experimental streaming-zstd: linked libzstd {}", linked_zstd_version());
+        }
+        "native-compress" if args.len() == 3 => {
+            let source = File::open(&args[1])?;
+            if !source.metadata()?.is_file() { return Err(io::Error::new(io::ErrorKind::InvalidInput, "regular file required").into()); }
+            publish_new_with(Path::new(&args[2]), |out| native::compress(source, out))?;
+        }
+        "native-decompress" if args.len() == 3 || args.len() == 5 => {
+            let limit = if args.len() == 5 && args[3] == "--max-output-bytes" { args[4].parse::<u64>()? } else if args.len() == 3 { DEFAULT_MAX_BYTES as u64 } else { return Err(io::Error::new(io::ErrorKind::InvalidInput, usage()).into()); };
+            let source = File::open(&args[1])?;
+            if !source.metadata()?.is_file() { return Err(io::Error::new(io::ErrorKind::InvalidInput, "regular file required").into()); }
+            publish_new_with(Path::new(&args[2]), |out| native::decompress(source, out, limit))?;
         }
         "inspect" if args.len() == 2 || args.len() == 4 => {
             let max_output = if args.len() == 4 {
