@@ -2,7 +2,7 @@ name: Rust CI
 
 on:
   schedule:
-    - cron: "7 * * * *"
+    - cron: "7 2 * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -10,8 +10,8 @@ on:
     branches: [main]
 
 concurrency:
-  group: rust-ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: rust-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -58,19 +58,22 @@ jobs:
           cargo test -p cipher1-compression --no-default-features
           cargo test -p cipher1-compression --all-features
 
+      - name: Test opt-in streaming CLI
+        run: cargo test -p cipher1-cli --features streaming-zstd
+
       - name: Test public corpus benchmark runner
         run: cargo test -p narf-corpus-bench --features host-benchmark
 
-      - name: Check library MSRV
+      - name: Check workspace MSRV
         if: runner.os == 'Linux'
         run: |
           rustup toolchain install 1.85.0 --profile minimal
-          cargo +1.85.0 check --workspace --lib
+          cargo +1.85.0 check --workspace
 
       - name: Check dependency supply chain
         shell: bash
         run: |
-          cargo tree --workspace --all-targets --features narf-corpus-bench/host-benchmark --prefix none > /tmp/cipher1-dependency-tree.txt
+          cargo tree --workspace --all-targets --features narf-corpus-bench/host-benchmark,cipher1-cli/streaming-zstd --prefix none > /tmp/cipher1-dependency-tree.txt
           if grep -E '^(arrayref v0[.]3[.]10|internment v0[.]8[.]7|append-only-vec v0[.]1[.]9|proc-macro1 |proc-macro-en |aovine |arone |aronenao |tinymember )' /tmp/cipher1-dependency-tree.txt; then
             echo "A known-compromised Rust crate version is present in the dependency graph." >&2
             exit 1
@@ -87,6 +90,10 @@ jobs:
       - name: Run Clippy
         if: runner.os == 'Linux'
         run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run streaming CLI Clippy
+        if: runner.os == 'Linux'
+        run: cargo clippy -p cipher1-cli --features streaming-zstd --all-targets -- -D warnings
 
       - name: Run benchmark runner Clippy
         if: runner.os == 'Linux'
@@ -116,4 +123,36 @@ jobs:
           path: |
             target/narf-baseline.csv
             target/narf-baseline-metadata.txt
+          if-no-files-found: error
+
+      - name: Build and smoke-test default preview candidate
+        run: |
+          cargo build --release -p cipher1-cli
+          python tools/stage_preview_candidate.py
+
+      - name: Archive default preview candidate (CI only, not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cipher1-preview-ci-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          path: target/preview-candidate/
+          if-no-files-found: error
+
+      - name: Build opt-in streaming CLI for measurement
+        if: runner.os == 'Linux'
+        run: cargo build --release -p cipher1-cli --features streaming-zstd
+
+      - name: Measure streaming CLI on versioned project source
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p target/streaming-source-benchmark
+          cargo tree -p cipher1-cli --features streaming-zstd > target/streaming-source-benchmark/dependencies.txt
+          cp Cargo.lock target/streaming-source-benchmark/Cargo.lock
+          python tools/streaming_benchmark.py --binary target/release/cipher1 --out target/streaming-source-benchmark
+
+      - name: Archive verified streaming source measurements
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: streaming-source-benchmark-${{ github.sha }}
+          path: target/streaming-source-benchmark/
           if-no-files-found: error

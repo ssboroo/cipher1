@@ -10,8 +10,9 @@ description = "Measured adaptive lossless compression engine for CIPHER-1"
 default = ["lz4"]
 lz4 = ["dep:lz4_flex"]
 zstd = ["dep:zstd"]
+zstd-mt = ["zstd", "zstd/zstdmt"]
 
 [dependencies]
 nexus-transform = { path = "../nexus-transform" }
 lz4_flex = { version = "0.11", optional = true }
-zstd = { version = "0.13", optional = true }
+zstd = { version = "0.13.6", optional = true }

@@ -28,6 +28,28 @@ This is an engineering smoke test, not a publication-quality compression study. 
 
 See [benchmark methodology](docs/BENCHMARK_METHODOLOGY.md), [validation plan](docs/NEXUS_VALIDATION_PLAN.md), and [research status](docs/RESEARCH_STATUS.md).
 
+## Developer preview CLI
+
+A bounded `cipher1` command-line preview is being prepared for C1NX v1 framing and integrity checks. It supports `--version`, `inspect`, `encode`, and `decode`. It does **not** compress data, and the unkeyed BLAKE3 digest is not authentication. The CLI buffers files in memory and defaults to a 64 MiB limit.
+
+Build and try it:
+
+```sh
+cargo build --release -p cipher1-cli
+./target/release/cipher1 --version
+./target/release/cipher1 encode ./input.bin ./input.c1nx
+./target/release/cipher1 inspect ./input.c1nx
+./target/release/cipher1 decode ./input.c1nx ./restored.bin
+```
+
+See the [Developer Preview guide](docs/DEVELOPER_PREVIEW.md) and [preview release checklist](docs/DEVELOPER_PREVIEW_RELEASE_CHECKLIST.md). This is an experimental developer preview candidate, not a production security product.
+
+The separately built native `streaming-zstd` feature connects the experimental
+streaming engine to file-safe `stream-compress` and `stream-decompress` commands.
+It uses standard Zstandard frames, not C1NX. See [large-file streaming](docs/LARGE_FILE_STREAMING.md)
+and [CLI instructions](docs/CLI.md). This path is not enabled in default release
+builds; no 1 TB or general performance claim is made.
+
 ## Documentation
 
 - [C1AE authenticated-encryption usage](docs/C1AE_USAGE.md)
