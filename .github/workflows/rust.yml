@@ -2,7 +2,7 @@ name: Rust CI
 
 on:
   schedule:
-    - cron: "7 * * * *"
+    - cron: "7 2 * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -10,8 +10,8 @@ on:
     branches: [main]
 
 concurrency:
-  group: rust-ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: rust-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -53,10 +53,15 @@ jobs:
       - name: Run tests
         run: cargo test --workspace
 
+      - name: Test compression feature matrix
+        run: |
+          cargo test -p cipher1-compression --no-default-features
+          cargo test -p cipher1-compression --all-features
+
       - name: Test public corpus benchmark runner
         run: cargo test -p narf-corpus-bench --features host-benchmark
 
-      - name: Check library MSRV
+      - name: Check workspace MSRV
         if: runner.os == 'Linux'
         run: |
           rustup toolchain install 1.85.0 --profile minimal

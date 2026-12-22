@@ -49,6 +49,7 @@ See the [Developer Preview guide](docs/DEVELOPER_PREVIEW.md) and [preview releas
 - [C1AE authenticated-encryption usage](docs/C1AE_USAGE.md)
 - [Protected compression and encryption pipeline](docs/PIPELINE_USAGE.md)
 - [NARF v3 algorithm specification](docs/NEXUS_ALGORITHM_SPEC.md)
+- [CIPHER-1 super compression engine research and delivery roadmap](docs/CIPHER1_SUPER_ENGINE_ROADMAP.md)
 - [NARF preliminary benchmark results](docs/NARF_BASELINE_RESULTS.md)
 - [Benchmark methodology and limitations](docs/BENCHMARK_METHODOLOGY.md)
 - [Mathematical research and falsification criteria](docs/NEXUS_MATHEMATICAL_RESEARCH.md)
@@ -57,8 +58,6 @@ See the [Developer Preview guide](docs/DEVELOPER_PREVIEW.md) and [preview releas
 - [Rust dependency supply-chain controls](docs/SUPPLY_CHAIN_SECURITY.md)
 - [Validation plan](docs/NEXUS_VALIDATION_PLAN.md)
 - [Current research status and release gates](docs/RESEARCH_STATUS.md)
-- [Developer Preview CLI guide](docs/DEVELOPER_PREVIEW.md)
-- [Developer Preview release checklist](docs/DEVELOPER_PREVIEW_RELEASE_CHECKLIST.md)
 
 ## License
 
