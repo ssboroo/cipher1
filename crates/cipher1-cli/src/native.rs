@@ -23,9 +23,9 @@ pub fn compress(mut src: impl Read, mut dst: impl Write) -> io::Result<()> {
             while run < 255 && i + run < n && buf[i] == buf[i+run] { run += 1; }
             rle.extend_from_slice(&[run as u8, buf[i]]);
             i += run;
-            if rle.len() >= n+1 { break; }
+            if rle.len() > n { break; }
         }
-        let payload = if i == n && rle.len() < n+1 { rle } else {
+        let payload = if i == n && rle.len() <= n { rle } else {
             let mut raw = vec![0]; raw.extend_from_slice(&buf[..n]); raw
         };
         // Bind the declared decoded length to the integrity-protected payload.
@@ -86,6 +86,11 @@ mod tests {
             assert_eq!(data,out);
             if !data.is_empty() { assert!(decompress(&packed[..],io::sink(),data.len() as u64-1).is_err()); }
             assert!(decompress(&packed[..packed.len()-1],io::sink(),u64::MAX).is_err());
+            if !data.is_empty() {
+                let mut corrupt = packed.clone();
+                corrupt[16] ^= 1;
+                assert!(decompress(&corrupt[..], io::sink(), u64::MAX).is_err());
+            }
             packed.push(1);
             assert!(decompress(&packed[..],io::sink(),u64::MAX).is_err());
         }
