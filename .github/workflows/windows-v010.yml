@@ -1,0 +1,100 @@
+name: Windows Desktop v0.1.0 installer
+on:
+  push:
+    branches: ['packaging/desktop-v010']
+permissions:
+  contents: read
+env:
+  SOURCE: e2470b11a56cbe56136d036e16eb4493c54b3b78
+  FILE: CIPHER-1-0.1.0-Windows-x64-Desktop-Setup.exe
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify release inputs
+        run: |
+          git diff --exit-code $env:SOURCE HEAD -- . ':!windows.iss' ':!CipherDesktop.cs' ':!.github/workflows/windows-v010.yml'
+          if ($LASTEXITCODE) { throw 'Source differs from tag' }
+      - name: Build and test streaming CLI
+        run: |
+          cargo test -p cipher1-cli --features streaming-zstd
+          if ($LASTEXITCODE) { throw 'Tests failed' }
+          cargo build --locked --release -p cipher1-cli --features streaming-zstd
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          $meta = cargo metadata --format-version 1 --locked --filter-platform x86_64-pc-windows-msvc --features cipher1-cli/streaming-zstd | ConvertFrom-Json
+          if ($LASTEXITCODE) { throw 'Metadata failed' }
+          foreach ($p in $meta.packages) {
+            if (!$p.source) { continue }
+            "$($p.name) $($p.version) $($p.license)" >> THIRD-PARTY.txt
+            Get-ChildItem -LiteralPath (Split-Path $p.manifest_path) -File | Where-Object Name -Match '^(LICENSE|COPYING|NOTICE)' | ForEach-Object { Get-Content -LiteralPath $_.FullName >> THIRD-PARTY.txt }
+            if ($p.name -eq 'zstd-sys') { Get-ChildItem (Split-Path $p.manifest_path) -Recurse -Filter LICENSE | ForEach-Object { Get-Content -LiteralPath $_.FullName >> THIRD-PARTY.txt } }
+          }
+      - name: Compile Windows setup
+        run: |
+          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /codepage:65001 /out:CipherDesktop.exe CipherDesktop.cs
+          if ($LASTEXITCODE) { throw 'GUI compilation failed' }
+          $iss = Get-Content windows.iss -Raw
+          Set-Content windows.iss -Value $iss -Encoding utf8BOM
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { choco install innosetup -y --no-progress }
+          & $compiler windows.iss
+      - name: Test installed application and removal
+        run: |
+          $dir = "$env:RUNNER_TEMP\CIPHER-1 Test"
+          $setup = Start-Process "dist\$env:FILE" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dir`"" -Wait -PassThru
+          if ($setup.ExitCode) { throw 'Install failed' }
+          $exe = "$dir\cipher1.exe"
+          & $exe --version
+          & $exe stream-compress README.md test.zst
+          if ($LASTEXITCODE) { throw 'Compression failed' }
+          & $exe stream-decompress test.zst restored.md
+          if ($LASTEXITCODE -or (Get-FileHash README.md).Hash -ne (Get-FileHash restored.md).Hash) { throw 'Restore failed' }
+          $gui = "$dir\CipherDesktop.exe"
+          $src = "$dir\Монгол файл.txt"
+          Copy-Item README.md $src
+          foreach ($action in @('--compress','--extract')) {
+            $a = if ($action -eq '--compress') { $src } else { "$src.zst" }
+            $b = if ($action -eq '--compress') { "$src.zst" } else { "$src.out" }
+            $p = Start-Process $gui -ArgumentList ('--ui-test '+$action+' "'+$a+'" "'+$b+'"') -PassThru
+            if (!$p.WaitForExit(30000) -or $p.ExitCode -ne 0) { throw "GUI failed $action" }
+          }
+          if ((Get-FileHash $src).Hash -ne (Get-FileHash "$src.out").Hash) { throw 'GUI mismatch' }
+          foreach ($key in @('*\shell\Cipher1Compress','SystemFileAssociations\.zst\shell\Cipher1Extract','Cipher1.Zstd\shell\open')) {
+            if (!(Get-Item -LiteralPath "HKCU:\Software\Classes\$key\command").GetValue('').Contains('CipherDesktop.exe')) { throw 'Shell registration failed' }
+          }
+          Write-Host 'GUI round trip and Explorer commands verified'
+          Remove-Item -LiteralPath $src,"$src.zst","$src.out"
+          $un = Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
+          if ($un.ExitCode -or (Test-Path $exe)) { throw 'Uninstall failed' }
+          if ((Test-Path $gui) -or (Test-Path -LiteralPath 'HKCU:\Software\Classes\*\shell\Cipher1Compress')) { throw 'Desktop cleanup failed' }
+          cd dist
+          $hash = (Get-FileHash $env:FILE).Hash.ToLower()
+          "$hash  $env:FILE" | Tee-Object -FilePath "$env:FILE.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-setup
+          path: dist/*
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-setup
+      - name: Attach verified installer to existing release only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          sha256sum -c "$FILE.sha256"
+          test "$(gh api repos/$GH_REPO/git/ref/tags/v0.1.0 --jq .object.sha)" = "$SOURCE"
+          test "$(gh api repos/$GH_REPO/releases/tags/v0.1.0 --jq .id)" = 492706794
+          gh release upload v0.1.0 "$FILE" "$FILE.sha256"
