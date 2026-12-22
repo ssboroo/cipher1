@@ -1,4 +1,6 @@
 use cipher1_core::{decode_with_limits, encode, DecodeLimits};
+#[cfg(feature = "streaming-zstd")]
+use cipher1_compression::streaming::{compress_zstd, decompress_zstd, linked_zstd_version, StreamStats};
 use std::env;
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};
@@ -17,7 +19,9 @@ fn usage() -> &'static str {
   cipher1 --version
   cipher1 inspect <file> [--max-output-bytes <n>]
   cipher1 encode <input> <output>
-  cipher1 decode <input> <output> [--max-output-bytes <n>]"
+  cipher1 decode <input> <output> [--max-output-bytes <n>]
+  cipher1 stream-compress <input> <output.zst> (streaming-zstd feature)
+  cipher1 stream-decompress <input.zst> <output> [--max-output-bytes <n>] (streaming-zstd feature)"
 }
 
 fn parse_limit(value: &str) -> Result<usize, Box<dyn Error>> {
@@ -33,6 +37,8 @@ fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     match command {
         "--version" | "version" if args.len() == 1 => {
             println!("cipher1 {}", env!("CARGO_PKG_VERSION"));
+            #[cfg(feature = "streaming-zstd")]
+            println!("experimental streaming-zstd: linked libzstd {}", linked_zstd_version());
         }
         "inspect" if args.len() == 2 || args.len() == 4 => {
             let max_output = if args.len() == 4 {
@@ -74,6 +80,24 @@ fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
                 max_output,
             )?;
             println!("Decoded {payload_bytes} bytes from C1NX v1.");
+        }
+        #[cfg(feature = "streaming-zstd")]
+        "stream-compress" if args.len() == 3 => {
+            let stats = stream_file(Path::new(&args[1]), Path::new(&args[2]), None)?;
+            println!("Compressed {} bytes into {} bytes (Zstandard frame).", stats.input_bytes, stats.output_bytes);
+        }
+        #[cfg(feature = "streaming-zstd")]
+        "stream-decompress" if args.len() == 3 || args.len() == 5 => {
+            let max_output = if args.len() == 5 {
+                if args[3] != "--max-output-bytes" {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, usage()).into());
+                }
+                args[4].parse::<u64>()?
+            } else {
+                DEFAULT_MAX_BYTES as u64
+            };
+            let stats = stream_file(Path::new(&args[1]), Path::new(&args[2]), Some(max_output))?;
+            println!("Decompressed {} bytes into {} bytes (Zstandard frame).", stats.input_bytes, stats.output_bytes);
         }
         _ => return Err(io::Error::new(io::ErrorKind::InvalidInput, usage()).into()),
     }
@@ -130,6 +154,33 @@ fn decode_file(
     Ok(payload_bytes)
 }
 
+// Native streaming is experimental and deliberately opt-in. Fail closed if the
+// linked codec predates the required upstream security fix. A version check is
+// only a minimum gate; release review must verify dependency provenance too.
+#[cfg(feature = "streaming-zstd")]
+fn stream_file(input: &Path, output: &Path, max_output: Option<u64>) -> io::Result<StreamStats> {
+    if linked_zstd_version() < 10_600 {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "streaming requires linked libzstd >= 1.6.0",
+        ));
+    }
+    if !fs::metadata(input)?.is_file() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "stream input must be a regular file"));
+    }
+    let source = File::open(input)?;
+    if !source.metadata()?.is_file() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "stream input must be a regular file"));
+    }
+    publish_new_with(output, |file| {
+        let (_, stats) = match max_output {
+            Some(limit) => decompress_zstd(source, file, limit)?,
+            None => compress_zstd(source, file, 3, 0)?,
+        };
+        Ok(stats)
+    })
+}
+
 fn create_temp_file(output: &Path) -> io::Result<(PathBuf, File)> {
     let parent = output
         .parent()
@@ -168,21 +219,25 @@ fn publish_new(output: &Path, bytes: &[u8]) -> io::Result<()> {
     publish_new_with(output, |file| file.write_all(bytes))
 }
 
-fn publish_new_with(
+fn publish_new_with<T>(
     output: &Path,
-    write_contents: impl FnOnce(&mut File) -> io::Result<()>,
-) -> io::Result<()> {
+    write_contents: impl FnOnce(&mut File) -> io::Result<T>,
+) -> io::Result<T> {
     let (temp_path, mut temp_file) = create_temp_file(output)?;
     let write_result = (|| {
-        write_contents(&mut temp_file)?;
-        temp_file.sync_all()
+        let value = write_contents(&mut temp_file)?;
+        temp_file.sync_all()?;
+        Ok(value)
     })();
     drop(temp_file);
 
-    if let Err(error) = write_result {
-        let _ = fs::remove_file(&temp_path);
-        return Err(error);
-    }
+    let value = match write_result {
+        Ok(value) => value,
+        Err(error) => {
+            let _ = fs::remove_file(&temp_path);
+            return Err(error);
+        }
+    };
 
     match fs::hard_link(&temp_path, output) {
         Ok(()) => {
@@ -191,7 +246,7 @@ fn publish_new_with(
                     "warning: output was published, but temporary file cleanup failed: {error}"
                 );
             }
-            Ok(())
+            Ok(value)
         }
         Err(error) => {
             let _ = fs::remove_file(&temp_path);
@@ -290,7 +345,7 @@ mod tests {
         let dir = TestDir::new();
         let output = dir.path("interrupted.bin");
 
-        let result = publish_new_with(&output, |file| {
+        let result: io::Result<()> = publish_new_with(&output, |file| {
             file.write_all(b"partial bytes")?;
             Err(io::Error::new(
                 io::ErrorKind::Interrupted,

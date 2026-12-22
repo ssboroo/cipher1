@@ -10,5 +10,10 @@ description = "Safe preview command-line interface for CIPHER-1"
 name = "cipher1"
 path = "src/main.rs"
 
+[features]
+default = []
+streaming-zstd = ["dep:cipher1-compression", "cipher1-compression/zstd"]
+
 [dependencies]
 cipher1-core = { path = "../cipher1-core" }
+cipher1-compression = { path = "../cipher1-compression", default-features = false, optional = true }

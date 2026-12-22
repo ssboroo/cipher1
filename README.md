@@ -44,6 +44,12 @@ cargo build --release -p cipher1-cli
 
 See the [Developer Preview guide](docs/DEVELOPER_PREVIEW.md) and [preview release checklist](docs/DEVELOPER_PREVIEW_RELEASE_CHECKLIST.md). This is an experimental developer preview candidate, not a production security product.
 
+The separately built native `streaming-zstd` feature connects the experimental
+streaming engine to file-safe `stream-compress` and `stream-decompress` commands.
+It uses standard Zstandard frames, not C1NX. See [large-file streaming](docs/LARGE_FILE_STREAMING.md)
+and [CLI instructions](docs/CLI.md). This path is not enabled in default release
+builds; no 1 TB or general performance claim is made.
+
 ## Documentation
 
 - [C1AE authenticated-encryption usage](docs/C1AE_USAGE.md)

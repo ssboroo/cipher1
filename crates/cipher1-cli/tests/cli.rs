@@ -130,3 +130,79 @@ fn invalid_arguments_return_a_failure_exit_code() {
     assert!(!invoke(&[]).status.success());
     assert!(!invoke(&["encode"]).status.success());
 }
+
+#[cfg(feature = "streaming-zstd")]
+#[test]
+fn streaming_round_trips_empty_and_multibuffer_files() {
+    let dir = TestDir::new();
+    let version = invoke(&["--version"]);
+    assert!(version.status.success());
+    let version = String::from_utf8(version.stdout).unwrap();
+    assert!(version.contains("experimental streaming-zstd: linked libzstd "));
+    for (index, len) in [0, 9 * 1024 * 1024 + 17].into_iter().enumerate() {
+        let input = dir.path(&format!("source-{index}.bin"));
+        let compressed = dir.path(&format!("source-{index}.zst"));
+        let output = dir.path(&format!("restored-{index}.bin"));
+        let payload: Vec<u8> = (0..=255).cycle().take(len).collect();
+        fs::write(&input, &payload).unwrap();
+        let result = invoke(&["stream-compress", input.to_str().unwrap(), compressed.to_str().unwrap()]);
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+        assert_eq!(fs::read(&input).unwrap(), payload);
+        let limit = len.to_string();
+        let result = invoke(&[
+            "stream-decompress", compressed.to_str().unwrap(), output.to_str().unwrap(),
+            "--max-output-bytes", &limit,
+        ]);
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+        assert_eq!(fs::read(&output).unwrap(), payload);
+        assert!(!invoke(&[
+            "stream-compress", input.to_str().unwrap(), compressed.to_str().unwrap(),
+        ]).status.success());
+        assert!(!invoke(&[
+            "stream-decompress", compressed.to_str().unwrap(), output.to_str().unwrap(),
+        ]).status.success());
+        assert_eq!(fs::read(&output).unwrap(), payload);
+    }
+}
+
+#[cfg(feature = "streaming-zstd")]
+#[test]
+fn streaming_rejects_corruption_truncation_and_limits_without_publishing() {
+    let dir = TestDir::new();
+    let input = dir.path("source.bin");
+    let compressed = dir.path("source.zst");
+    let payload = vec![42; 1024 * 1024];
+    fs::write(&input, &payload).unwrap();
+    let result = invoke(&["stream-compress", input.to_str().unwrap(), compressed.to_str().unwrap()]);
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    let output = dir.path("limited.bin");
+    assert!(!invoke(&[
+        "stream-decompress", compressed.to_str().unwrap(), output.to_str().unwrap(),
+        "--max-output-bytes", "1023",
+    ]).status.success());
+    assert!(!output.exists());
+    let encoded = fs::read(&compressed).unwrap();
+    let mut corrupt = encoded.clone();
+    *corrupt.last_mut().unwrap() ^= 1;
+    let mut truncated = encoded.clone();
+    truncated.pop();
+    for (index, bytes) in [corrupt, truncated, Vec::new(), b"invalid".to_vec()].into_iter().enumerate() {
+        let invalid = dir.path(&format!("invalid-{index}.zst"));
+        let output = dir.path(&format!("invalid-{index}.bin"));
+        fs::write(&invalid, bytes).unwrap();
+        assert!(!invoke(&[
+            "stream-decompress", invalid.to_str().unwrap(), output.to_str().unwrap(),
+        ]).status.success());
+        assert!(!output.exists());
+    }
+    assert_eq!(fs::read(&input).unwrap(), payload);
+    assert_eq!(fs::read(&compressed).unwrap(), encoded);
+    assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 6);
+}
+
+#[cfg(not(feature = "streaming-zstd"))]
+#[test]
+fn default_build_does_not_enable_native_streaming() {
+    assert!(!invoke(&["stream-compress", "input.bin", "output.zst"]).status.success());
+    assert!(!invoke(&["stream-decompress", "input.zst", "output.bin"]).status.success());
+}
