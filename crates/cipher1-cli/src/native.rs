@@ -112,6 +112,46 @@ mod tests {
         swapped.extend_from_slice(&packed[second..]);
         assert!(decompress(&swapped[..], io::sink(), u64::MAX).is_err());
     }
+    // Valid outer checksums must not bypass semantic validation of a block.
+    fn stream_with_payload(payload: &[u8]) -> Vec<u8> {
+        let frame = encode(payload);
+        let mut stream = MAGIC.to_vec();
+        stream.extend_from_slice(&(frame.len() as u32).to_le_bytes());
+        stream.extend_from_slice(&frame);
+        stream.extend_from_slice(&0u32.to_le_bytes());
+        stream.extend_from_slice(&chain(&[0; 32], &frame));
+        stream
+    }
+
+    #[test]
+    fn rejects_semantically_invalid_blocks_with_valid_checksums() {
+        let cases: &[&[u8]] = &[
+            &[0, 0, 0, 0, 0],       // zero decoded length
+            &[1, 0, 16, 0, 0],      // decoded length above block limit
+            &[1, 0, 0, 0, 2, 42],   // unknown method
+            &[2, 0, 0, 0, 0, 42],   // short raw block
+            &[1, 0, 0, 0, 0, 42, 7], // long raw block
+            &[1, 0, 0, 0, 1, 1],    // incomplete RLE pair
+            &[1, 0, 0, 0, 1, 0, 7], // zero RLE run
+            &[1, 0, 0, 0, 1, 2, 7], // RLE expansion exceeds length
+            &[2, 0, 0, 0, 1, 1, 7], // RLE expansion below length
+        ];
+        for payload in cases {
+            let stream = stream_with_payload(payload);
+            let mut output = Vec::new();
+            assert!(decompress(&stream[..], &mut output, u64::MAX).is_err());
+            assert!(output.is_empty());
+        }
+    }
+
+    #[test]
+    fn rejects_oversized_frame_before_reading_body() {
+        let mut stream = MAGIC.to_vec();
+        stream.extend_from_slice(&u32::MAX.to_le_bytes());
+        let error = decompress(&stream[..], io::sink(), u64::MAX).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+    }
+
     #[test]
     fn roundtrip_and_limits() {
         for data in [vec![], vec![42; BLOCK+17], (0..BLOCK).map(|i| (i%251) as u8).collect()] {
