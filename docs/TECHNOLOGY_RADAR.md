@@ -1,7 +1,7 @@
 # CIPHER-1 Technology Radar
 
-**Assessment date:** 2026-12-10  
-**Repository baseline:** `main` at `d07d4523c1bccdd56b299140535e502ff146f025` (rechecked 2026-12-10)  
+**Assessment date:** 2026-12-11  
+**Repository baseline:** `main` at `1d4fc5a3a69df280607599d4c3ac23d41759869a` (rechecked 2026-12-11)  
 **Product direction:** one MIT OR Apache-2.0 open-source engine for developers and everyday users  
 **Priority:** correctness, safe usability, measured end-to-end performance, portability
 
@@ -12,7 +12,7 @@ This radar records facts verified from official release announcements, upstream 
 | Area | Latest verified release or status | Upstream license and platform notes | CIPHER-1 decision |
 |---|---|---|---|
 | Rust toolchain | Rust **1.100.1 stable**, released 2026-11-27. | Rust toolchain; supported host/target matrix is maintained by the Rust project. | Use stable Rust for product code. Keep the declared library MSRV at 1.85 until a separate compatibility review, CI matrix update, and release decision justify changing it. Test current stable in addition to MSRV. |
-| LZ4 | **v1.11.1**, released 2026-11-10. | The upstream `liblz4` library is BSD-2-Clause; the upstream CLI is GPL-2.0-or-later. C library builds are available for common Linux, Windows, and macOS toolchains. | Strong low-latency candidate. Use the library API only. v1.11.1 restores safe behavior for the obsolete `LZ4_resetStreamHC()` initializer; v1.11.0 could write out of bounds for dirty state at compression levels >= 10. Verify the exact Rust binding and transitive licenses. |
+| LZ4 | **v1.10.0** is the latest release tag visible in the official upstream release listing checked 2026-12-11. No v1.11.1 tag was found; the previous radar entry claiming v1.11.1 and an associated 1.11.x fix was unsupported and is withdrawn. | The upstream `liblz4` library is BSD-2-Clause; the upstream CLI is GPL-2.0-or-later. Common native build environments are supported; verify exact binding and target builds. | Strong low-latency candidate. Use the library API only. Do not rely on the withdrawn v1.11.x claim. Recheck the official tags and audit the selected binding before upgrading. |
 | Zstandard | **v1.6.0**, released 2026-11-23. | Upstream offers BSD OR GPL-2.0 licensing; select and preserve the BSD terms when redistributing the library. Upstream documents C/C++ builds across common desktop/server platforms. | Strong general-purpose candidate, but pin only after the chosen Rust binding is confirmed to use a patched upstream library. v1.6.0 fixes CVE-2026-124851; versions 1.5.1–1.5.7 are affected by that decoder information-disclosure issue. |
 | Brotli | **v1.2.1**, released 2026-10-21. | MIT. Upstream source supports common native build environments; bindings may have different platform and build requirements. | Keep optional for workloads where its ratio is useful. CVE-2026-111497 affects upstream versions 1.0.3–1.2.0 on all platforms; use a fixed release (1.0.10, 1.1.1, or 1.2.1) or a verified vendor backport before decoding untrusted streams. |
 | SIMD and runtime dispatch | Stable Rust `std::arch` architecture intrinsics are available; portable `std::simd` remains nightly-only. Google Highway latest release tag: **1.4.0**, released 2026-04-23. | Highway is C++, primarily dual-licensed Apache-2.0 OR BSD-3-Clause; `hwy/contrib/random/random-inl.h` is CC0-1.0. Release 1.4.0 adds or improves RVV, LSX/LASX, and SVE dispatch. C++ build and FFI boundaries add complexity. | Profile first. Prefer scalar reference code plus stable Rust architecture intrinsics and safe runtime feature detection for a proven hotspot. Do not use nightly portable SIMD in the stable engine. Keep Highway as an experimental comparison only. |
@@ -31,7 +31,7 @@ This radar records facts verified from official release announcements, upstream 
 
 Three upstream codec changes materially affect future engine integration:
 
-- **LZ4 v1.11.1:** fixes an out-of-bounds write in the obsolete `LZ4_resetStreamHC()` path when a dirty state is used at compression levels >= 10. The upstream recommends maintained applications migrate to `LZ4_initStreamHC()`. Do not pin v1.11.0 for this API path.
+- **LZ4 release-state correction (2026-12-11):** the official upstream release listing checked for this refresh shows v1.10.0 as the latest tag. The earlier v1.11.1 / v1.11.0 security statement could not be substantiated from the official release listing and is withdrawn. Do not repeat it as a verified advisory. Recheck the upstream release notes and primary advisories before making any LZ4-specific security claim.
 
 - **Zstandard CVE-2026-124851:** upstream v1.6.0 is the fixed release for the issue affecting v1.5.1–v1.5.7. The upstream v1.6.0 release notes describe the streaming-decompression memory disclosure and additional decoder/encoder fixes. Do not vendor or statically link an affected library version.
 - **Brotli CVE-2026-111497:** NVD records affected Google Brotli versions 1.0.3 through 1.2.0 and lists 1.0.10, 1.1.1, and 1.2.1 as fixed versions. The issue is a decoder buffer overflow; treat all untrusted compressed input as security-sensitive.
@@ -58,14 +58,16 @@ These advisories are not a substitute for auditing the exact crate binding, bund
 5. Profile planner overhead and the NARF candidate search before introducing SIMD, parallelism, or C++ FFI.
 6. Add desktop and browser builds only after stable API, bounded streaming, cancellation, and platform runtime tests.
 
-## Sources checked on 2026-12-10
+## Sources checked on 2026-12-11
 
-This refresh rechecked the Rust stable channel, LZ4/Zstandard/Brotli release state, Tauri, WASI release status, cargo-deny changelog/release listing, cargo-fuzz, Syft, and cosign. Entries not rechecked in this delta review retain their previous 2026-11-30 assessment date and must not be interpreted as newly verified.
+This refresh rechecked Rust stable, LZ4, Zstandard, Brotli, Tauri, WASI release listing and schedule, Google Highway, and cargo-fuzz. Rust 1.100.1 remains the latest stable announcement (2026-11-27); Tauri 2.13.0 remains the latest core release visible (2026-11-28); Zstandard 1.6.0 remains the latest release visible (2026-11-23); WASI release listing still shows v0.3.2, while the official schedule lists v0.3.3 for 2026-12-08, so v0.3.3 is not treated as released without a visible tag. LZ4's official release listing shows v1.10.0. Other tool versions and security claims not rechecked in this delta retain their prior assessment date and are not newly verified.
 
 All links below point to official release announcements, upstream repositories, upstream documentation, or primary security advisories.
 
 ### Rust and SIMD
 - Rust 1.100.1 announcement (2026-11-27): https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/
+- Tauri 2.13.0 ecosystem release index (2026-11-28): https://v2.tauri.app/release/
+- WASI 0.3 release schedule (0.3.3 scheduled 2026-12-08; check release tags before treating it as shipped): https://github.com/WebAssembly/WASI/blob/main/docs/Release.md
 - Rust release announcements: https://blog.rust-lang.org/releases/
 - Rust portable SIMD status (nightly-only): https://doc.rust-lang.org/stable/std/simd/
 - Rust WebAssembly target notes: https://doc.rust-lang.org/beta/rustc/platform-support/wasm32-unknown-unknown.html
@@ -75,7 +77,7 @@ All links below point to official release announcements, upstream repositories, 
 - Google Highway license and CC0 exception: https://github.com/google/highway/blob/1.4.0/LICENSE
 
 ### Compression
-- LZ4 v1.11.1 release: https://github.com/lz4/lz4/releases/tag/v1.11.1
+- LZ4 official release listing (latest visible tag v1.10.0 at this review): https://github.com/lz4/lz4/releases
 - LZ4 library and license distinction: https://github.com/lz4/lz4
 - Zstandard v1.6.0 release and CVE-2026-124851 notes: https://github.com/meta/zstd/releases/tag/v1.6.0
 - Zstandard upstream license: https://github.com/meta/zstd/blob/dev/LICENSE
