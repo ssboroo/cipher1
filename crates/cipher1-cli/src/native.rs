@@ -153,6 +153,30 @@ mod tests {
     }
 
     #[test]
+    fn every_truncated_prefix_is_rejected() {
+        let mut packed = Vec::new();
+        compress(&b"native block test"[..], &mut packed).unwrap();
+        for end in 0..packed.len() {
+            assert!(decompress(&packed[..end], io::sink(), 1024).is_err(),
+                "accepted truncated prefix of length {end}");
+        }
+    }
+
+    #[test]
+    fn every_single_bit_mutation_is_rejected() {
+        let mut packed = Vec::new();
+        compress(&b"native block test"[..], &mut packed).unwrap();
+        for index in 0..packed.len() {
+            for bit in 0..8 {
+                packed[index] ^= 1 << bit;
+                assert!(decompress(&packed[..], io::sink(), 1024).is_err(),
+                    "accepted mutation at byte {index}, bit {bit}");
+                packed[index] ^= 1 << bit;
+            }
+        }
+    }
+
+    #[test]
     fn roundtrip_and_limits() {
         for data in [vec![], vec![42; BLOCK+17], (0..BLOCK).map(|i| (i%251) as u8).collect()] {
             let mut packed = Vec::new();
