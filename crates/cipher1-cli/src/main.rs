@@ -1,3 +1,4 @@
+mod native;
 use cipher1_core::{decode_with_limits, encode, DecodeLimits};
 #[cfg(feature = "streaming-zstd")]
 use cipher1_compression::streaming::{compress_zstd, decompress_zstd, linked_zstd_version, StreamStats};
@@ -17,11 +18,26 @@ static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 fn usage() -> &'static str {
     "Usage:
   cipher1 --version
+  cipher1 native-compress <input> <output.c1>
+  cipher1 native-decompress <input.c1> <output> [--max-output-bytes <n>]
   cipher1 inspect <file> [--max-output-bytes <n>]
   cipher1 encode <input> <output>
   cipher1 decode <input> <output> [--max-output-bytes <n>]
   cipher1 stream-compress <input> <output.zst> (streaming-zstd feature)
   cipher1 stream-decompress <input.zst> <output> [--max-output-bytes <n>] (streaming-zstd feature)"
+}
+
+// Reject known non-regular paths before opening (e.g. a Unix FIFO).
+// Recheck the opened handle; this is not a race-free hostile-directory sandbox.
+fn open_native_source(path: &Path) -> io::Result<File> {
+    if !fs::metadata(path)?.is_file() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "regular file required"));
+    }
+    let source = File::open(path)?;
+    if !source.metadata()?.is_file() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "regular file required"));
+    }
+    Ok(source)
 }
 
 fn parse_limit(value: &str) -> Result<usize, Box<dyn Error>> {
@@ -39,6 +55,15 @@ fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
             println!("cipher1 {}", env!("CARGO_PKG_VERSION"));
             #[cfg(feature = "streaming-zstd")]
             println!("experimental streaming-zstd: linked libzstd {}", linked_zstd_version());
+        }
+        "native-compress" if args.len() == 3 => {
+            let source = open_native_source(Path::new(&args[1]))?;
+            publish_new_with(Path::new(&args[2]), |out| native::compress(source, out))?;
+        }
+        "native-decompress" if args.len() == 3 || args.len() == 5 => {
+            let limit = if args.len() == 5 && args[3] == "--max-output-bytes" { args[4].parse::<u64>()? } else if args.len() == 3 { DEFAULT_MAX_BYTES as u64 } else { return Err(io::Error::new(io::ErrorKind::InvalidInput, usage()).into()); };
+            let source = open_native_source(Path::new(&args[1]))?;
+            publish_new_with(Path::new(&args[2]), |out| native::decompress(source, out, limit))?;
         }
         "inspect" if args.len() == 2 || args.len() == 4 => {
             let max_output = if args.len() == 4 {
@@ -320,6 +345,34 @@ mod tests {
             assert_eq!(fs::read(&output).expect("read output"), *payload);
             assert_eq!(fs::read(&input).expect("source remains"), *payload);
         }
+    }
+
+    #[test]
+    fn native_cli_rejects_bad_footer_without_publishing() {
+        let dir = TestDir::new();
+        let input = dir.path("source.bin");
+        let archive = dir.path("archive.c1");
+        let output = dir.path("restored.bin");
+        let data = vec![42; 1024 * 1024 + 17];
+        fs::write(&input, &data).unwrap();
+        let args = |command: &str, source: &Path, target: &Path| {
+            vec![command.to_owned(), source.to_str().unwrap().to_owned(), target.to_str().unwrap().to_owned()]
+        };
+        run(&args("native-compress", &input, &archive)).unwrap();
+        run(&args("native-decompress", &archive, &output)).unwrap();
+        assert_eq!(fs::read(&output).unwrap(), data);
+        assert!(run(&args("native-decompress", &archive, &output)).is_err());
+        assert_eq!(fs::read(&output).unwrap(), data);
+        fs::remove_file(&output).unwrap();
+        let mut packed = fs::read(&archive).unwrap();
+        *packed.last_mut().unwrap() ^= 1;
+        fs::write(&archive, packed).unwrap();
+        assert!(run(&args("native-decompress", &archive, &output)).is_err());
+        assert!(!output.exists());
+        assert_eq!(fs::read(&input).unwrap(), data);
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 2);
+        assert!(run(&args("native-compress", &dir.0, &output)).is_err());
+        assert!(!output.exists());
     }
 
     #[test]
