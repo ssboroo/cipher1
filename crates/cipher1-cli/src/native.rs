@@ -176,6 +176,37 @@ mod tests {
         }
     }
 
+    // Exercise arbitrary short inputs and mutations without unbounded output.
+    // This deterministic smoke test is not a substitute for coverage-guided fuzzing.
+    #[test]
+    fn native_decoder_mutation_smoke() {
+        let mut seed = 0x12345678u32;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as usize
+        };
+        let mut packed = Vec::new();
+        compress(&b"native decoder mutation seed"[..], &mut packed).unwrap();
+        for i in 0..2048 {
+            let mut input = if i % 2 == 0 {
+                (0..(next() % 256)).map(|_| next() as u8).collect::<Vec<_>>()
+            } else {
+                packed.clone()
+            };
+            if !input.is_empty() {
+                for _ in 0..(1 + next() % 8) {
+                    let index = next() % input.len();
+                    input[index] ^= 1 << (next() % 8);
+                }
+            }
+            let mut output = Vec::new();
+            let _ = decompress(&input[..], &mut output, 4096);
+            assert!(output.len() <= 4096);
+        }
+    }
+
     #[test]
     fn roundtrip_and_limits() {
         for data in [vec![], vec![42; BLOCK+17], (0..BLOCK).map(|i| (i%251) as u8).collect()] {
